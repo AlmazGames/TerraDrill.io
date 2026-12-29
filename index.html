@@ -209,7 +209,7 @@
 
   const WS_URL = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
     ? 'ws://localhost:3000/ws'
-    : 'wss://terradrillio-production.up.railway.app/ws';
+    : 'wss://ТВОЙ-СЕРВЕР.onrender.com/ws';
 
   const ARENA_RADIUS = 4480, WORLD_SIZE = ARENA_RADIUS * 2;
   const CELL_SIZE = 32, GRID_DIM = WORLD_SIZE / CELL_SIZE;
@@ -425,17 +425,21 @@
         serverPlayers=msg.players||serverPlayers;
         lbData=msg.lb||lbData;
         orbs=msg.orbs||[];
-        bullets=msg.bullets||[];
+        bullets=(msg.bullets||[]).map(b=>{const isMyB=(b.ownerId!==undefined?b.ownerId===myRemoteId:(b.owner!==undefined?b.owner===myRemoteId:false));if(b.ownerId!==undefined||b.owner!==undefined){const bc=isMyB?'#24a8e6':'#e64a4a';return{...b,color:bc,outline:shadeHex(bc,-36)};}return b;});
         oreVeins=(msg.oreVeins||[]).map(v=>({...v,def:VEIN_TYPES[v.type]||VEIN_TYPES.amber}));
         const prevMap=new Map(creatures.map(c=>[c.id,c]));
         const next=[];
         for(const rc of (msg.creatures||[])){
           clientInterp.set(rc.id,rc);
           let loc=prevMap.get(rc.id);
+          const isMe=(rc.id===myRemoteId);
+          const cCol=isMe?'#24a8e6':'#e64a4a';
+          const cOut=shadeHex(cCol,-36);
+          const cHi=shadeHex(cCol,24);
           if(!loc){
-            loc={...rc,isPlayer:rc.id===myRemoteId,minX:rc.x-rc.headR,maxX:rc.x+rc.headR,minY:rc.y-rc.headR,maxY:rc.y+rc.headR,segments:rc.segments.map(s=>({...s}))};
+            loc={...rc,color:cCol,outline:cOut,highlight:cHi,isPlayer:isMe,minX:rc.x-rc.headR,maxX:rc.x+rc.headR,minY:rc.y-rc.headR,maxY:rc.y+rc.headR,segments:rc.segments.map(s=>({...s}))};
           }else{
-            loc.name=rc.name;loc.color=rc.color;loc.outline=rc.outline;loc.highlight=rc.highlight;
+            loc.name=rc.name;loc.color=cCol;loc.outline=cOut;loc.highlight=cHi;
             loc.classId=rc.classId;loc.headR=rc.headR;loc.hp=rc.hp;loc.maxHp=rc.maxHp;
             loc.level=rc.level;loc.xp=rc.xp;loc.xpNeeded=rc.xpNeeded;loc.mass=rc.mass;loc.peakMass=rc.peakMass;
             loc.kills=rc.kills;loc.skillPoints=rc.skillPoints;loc.stats=rc.stats;loc.boosting=rc.boosting;
@@ -635,7 +639,7 @@
     mmCtx.save();mmCtx.clearRect(0,0,140,140);mmCtx.beginPath();mmCtx.arc(70,70,69,0,Math.PI*2);mmCtx.clip();
     mmCtx.drawImage(Terrain.mmTerrain,0,0);
     const sc=Terrain.mmScale;
-    for(const c of creatures){if(c.dead||c.isPlayer)continue;mmCtx.fillStyle='#ff6b6b';mmCtx.beginPath();mmCtx.arc((c.x+ARENA_RADIUS)*sc,(c.y+ARENA_RADIUS)*sc,c.mass>800?3:2.1,0,Math.PI*2);mmCtx.fill();}
+    for(const c of creatures){if(c.dead||c.isPlayer||c.id===myRemoteId)continue;mmCtx.fillStyle='#ff6b6b';mmCtx.beginPath();mmCtx.arc((c.x+ARENA_RADIUS)*sc,(c.y+ARENA_RADIUS)*sc,c.mass>800?3:2.1,0,Math.PI*2);mmCtx.fill();}
     if(player&&!player.dead){mmCtx.save();mmCtx.translate((player.x+ARENA_RADIUS)*sc,(player.y+ARENA_RADIUS)*sc);mmCtx.rotate(player.angle);mmCtx.beginPath();mmCtx.moveTo(6.5,0);mmCtx.lineTo(-4.5,-4);mmCtx.lineTo(-2.5,0);mmCtx.lineTo(-4.5,4);mmCtx.closePath();mmCtx.fillStyle='#5eeeff';mmCtx.fill();mmCtx.restore();}
     mmCtx.restore();
   }
