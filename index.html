@@ -42,10 +42,11 @@
   .hud-layer{position:fixed;inset:0;pointer-events:none;z-index:10}
   .hidden{display:none!important}
   #topLeft{position:fixed;top:14px;left:14px;display:flex;flex-direction:column;gap:9px;z-index:14;pointer-events:none}
-  .top-badges{display:flex;align-items:center;gap:8px;pointer-events:auto}
-  .mini-pill{height:32px;padding:0 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88);font-size:12px;font-weight:500;color:#ffffff;display:flex;align-items:center;gap:6px}
-  .mini-pill b{color:#fff;font-weight:700}
-  .autofire-on b{color:#67eb7a}.autofire-off b{color:#ff7373}
+  #toastStack{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;z-index:20}
+  .toast-item{border-radius:999px;background:rgba(90,90,90,0.72);border:none;padding:3px 16px;font-size:13px;font-weight:700;color:#fff;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111;opacity:0;transform:translateY(-10px);transition:opacity 0.45s ease,transform 0.3s ease;white-space:nowrap}
+  .toast-item.show{opacity:1;transform:translateY(0)}
+  .toast-item.fade-out{opacity:0;transform:translateY(-6px)}
+  
   #evoPanel{display:flex;flex-direction:column;gap:6px;pointer-events:auto}
   .evo-banner{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:#ffe270;}
   .evo-cards{display:flex;gap:9px;flex-wrap:wrap}
@@ -54,37 +55,37 @@
   .evo-card canvas{width:92px;height:72px;border-radius:8px;background:rgba(0,0,0,.28)}
   .evo-name{font-size:12.5px;font-weight:700;color:#fff;text-align:center}
   .evo-desc{font-size:9.8px;font-weight:500;line-height:1.22;color:rgba(240,240,240,.78);text-align:center}
-  #leaderboard{position:fixed;top:14px;right:14px;z-index:12;width:208px;padding:9px 10px 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88);pointer-events:auto}
-  .lb-title{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,255,255,.88);text-align:center;margin-bottom:6px}
-  .lb-row{position:relative;height:21px;border-radius:2px;background:rgba(0,0,0,.5);overflow:hidden;margin-bottom:4px;border:1px solid #3c3e42}
+  #leaderboard{position:fixed;top:14px;right:14px;z-index:12;width:214px;padding:0;border:none;background:transparent;pointer-events:auto}
+  .lb-title{display:none}
+  .lb-row{position:relative;height:22px;border-radius:999px;background:rgba(70,70,70,0.78);overflow:hidden;margin-bottom:5px;border:1.5px solid #222}
   .lb-row:last-child{margin-bottom:0}
-  .lb-bar{position:absolute;left:0;top:0;bottom:0;border-radius:1px;transition:width .22s;opacity:.88}
-  .lb-text{position:relative;z-index:1;height:100%;padding:0 8px;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:#fff;}
-  .lb-name{max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .lb-row.is-player{border-color:rgba(82,224,255,.85)}
-  #minimapWrap{position:fixed;bottom:14px;right:14px;z-index:12;width:146px;height:146px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e;pointer-events:auto}
+  .lb-bar{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .22s;opacity:.92}
+  .lb-text{position:relative;z-index:1;height:100%;padding:0 10px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;color:#fff;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lb-row.is-player{border-color:#222}
+  #minimapInfo{position:fixed;bottom:164px;right:14px;z-index:12;display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right;color:#fff;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111;pointer-events:none}
+  #minimapTitle{font-size:16px;font-weight:700;color:#fff;line-height:1.15}
+  #debugStats{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-size:12px;font-weight:700;line-height:1.25;color:#fff}
+  #minimapWrap{position:fixed;bottom:14px;right:14px;z-index:12;width:146px;height:146px;border-radius:50%;padding:0;background:transparent;border:2px solid #222;overflow:hidden;pointer-events:auto}
   #minimapCanvas{width:100%;height:100%;border-radius:50%;display:block}
-  #upgradePanel{position:fixed;left:14px;bottom:14px;width:244px;display:flex;flex-direction:column;gap:5px;z-index:13;pointer-events:auto}
-  #skillPointsBadge{align-self:flex-end;padding:3px 10px;border-radius:2px;background:#ffd447;color:#161618;font-size:11.5px;font-weight:700;border:2px solid #b59220}
-  .stat-row{position:relative;height:24px;border-radius:2px;background:rgba(24,24,26,.88);border:2px solid #55585e;display:flex;align-items:center;overflow:hidden;cursor:pointer}
+  #upgradePanel{position:fixed;left:14px;bottom:14px;width:210px;display:flex;flex-direction:column;gap:4px;z-index:13;pointer-events:auto}
+  #statRows{display:flex;flex-direction:column;gap:4px}
+  #skillPointsBadge{align-self:flex-start;padding:0 0 2px 2px;background:transparent;border:none;color:#fff;font-size:13px;font-weight:700;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111}
+  .stat-row{position:relative;height:20px;border-radius:999px;background:#3c3c3c;border:1.5px solid #181818;display:flex;align-items:center;overflow:hidden;cursor:pointer;transition:transform 0.12s ease,opacity 0.15s ease}
   .stat-row.disabled{opacity:.72;cursor:default}
-  .stat-row.can-buy:hover{border-color:rgba(255,255,255,.7);transform:translateX(3px)}
-  .stat-pips{position:absolute;inset:0;display:flex;padding:2px;gap:2px}
-  .stat-pip{flex:1;height:100%;border-radius:1px;background:rgba(255,255,255,.08)}
-  .stat-content{position:relative;z-index:2;width:100%;padding:0 7px 0 8px;display:flex;align-items:center;justify-content:space-between;font-size:10.8px;font-weight:700;color:#fff;pointer-events:none}
-  .stat-label-wrap{display:flex;align-items:center;gap:6px}
-  .stat-key{width:15px;height:15px;border-radius:4px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700}
-  .stat-plus{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:rgba(255,255,255,.35);background:rgba(0,0,0,.32)}
-  .stat-row.can-buy .stat-plus{color:#161616;background:rgba(255,255,255,.94)}
-  #bottomHud{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(400px,calc(100vw - 530px));min-width:260px;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:12}
-  #classTitle{font-size:18px;font-weight:700;color:#fff;display:flex;align-items:center;gap:9px}
-  #classTierPill{font-size:10px;font-weight:700;padding:2px 8px;border-radius:2px;background:#249ed6;border:1.5px solid #55585e;color:#ffffff;text-transform:uppercase}
-  #xpBarOuter{position:relative;width:100%;height:22px;border-radius:2px;background:rgba(20,20,22,.9);border:2px solid #55585e;overflow:hidden}
-  #xpBarFill{height:100%;width:0%;border-radius:1px;background:#e5b734;transition:width .16s ease-out}
-  #xpBarText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;}
-  #subStatsRow{display:flex;gap:13px;font-size:12px;font-weight:500;color:#ffffff;}
-  #subStatsRow b{color:#fff;font-weight:700}
-  #controlsHint{font-size:10.5px;font-weight:500;color:rgba(255,255,255,.75);text-align:center}
+  .stat-row.can-buy{opacity:1}
+  .stat-row.can-buy:hover{filter:brightness(1.12);transform:translateX(3px)}
+  .stat-pips{position:absolute;inset:0;display:flex;padding:0;gap:1px}
+  .stat-pip{flex:1;height:100%;background:transparent}
+  .stat-content{position:relative;z-index:2;width:100%;padding:0 9px;display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:700;color:#fff;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111;pointer-events:none}
+  .stat-label-wrap{display:flex;align-items:center;gap:4px}
+  .stat-key{font-size:10px;font-weight:700;color:#fff}
+  #bottomHud{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:12;pointer-events:none}
+  #hudName{font-size:24px;font-weight:700;color:#fff;line-height:1.1;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111}
+  #scoreBar{position:relative;width:min(260px,60vw);height:20px;border-radius:999px;background:rgba(70,70,70,0.78);border:2px solid #222;display:flex;align-items:center;justify-content:center}
+  #scoreText{font-size:11.5px;font-weight:700;color:#fff;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111}
+  #xpBarOuter{position:relative;width:min(300px,68vw);height:22px;border-radius:999px;background:rgba(70,70,70,0.78);border:2px solid #222;overflow:hidden}
+  #xpBarFill{height:100%;width:0%;border-radius:999px;background:#e5b734;transition:width .16s ease-out}
+  #xpBarText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111}
   .overlay-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);z-index:30;pointer-events:auto}
   .menu-card{width:min(420px,calc(100vw - 32px));padding:26px 24px 22px;border-radius:4px;background:rgba(28,28,30,.92);border:2px solid #55585e;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
   .game-logo{font-size:38px;font-weight:700;letter-spacing:1.5px;color:#ffffff}
@@ -124,18 +125,15 @@
   #teamChatSend{width:28px;height:28px;border-radius:3px;border:1.5px solid rgba(255,255,255,.28);background:rgba(36,158,214,.78);color:#ffffff;font-size:12px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
   #teamChatSend:hover{background:rgba(46,178,237,.92)}
   #teamChatSend:active{background:rgba(27,130,178,.95)}
-  @media(max-width:960px){#upgradePanel{position:fixed;left:14px;bottom:14px;width:205px}#leaderboard{position:fixed;top:14px;right:14px;width:176px;padding:7px 8px 8px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88)}#minimapWrap{position:fixed;bottom:14px;right:14px;width:118px;height:118px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e}#bottomHud{min-width:210px;width:calc(100vw - 430px)}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
+  @media(max-width:960px){#upgradePanel{position:fixed;left:14px;bottom:14px;width:190px}#leaderboard{position:fixed;top:14px;right:14px;width:176px;padding:0;border:none;background:transparent}#minimapInfo{bottom:136px}#minimapTitle{font-size:14px}#debugStats{font-size:11px}#minimapWrap{position:fixed;bottom:14px;right:14px;width:118px;height:118px;border-radius:50%;padding:0;background:transparent;border:2px solid #222}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
 </style>
 </head>
 <body>
 <canvas id="gameCanvas"></canvas>
 
 <div id="hud" class="hud-layer hidden">
+  <div id="toastStack"></div>
   <div id="topLeft">
-    <div class="top-badges">
-      <div id="autoFirePill" class="mini-pill autofire-off">Автоогонь [E]: <b>ВЫКЛ</b></div>
-      <div class="mini-pill">FPS: <b id="fpsText">60</b></div>
-    </div>
     <div id="evoPanel" class="hidden">
       <div class="evo-banner" id="evoBanner">★ Доступна эволюция!</div>
       <div class="evo-cards" id="evoCards"></div>
@@ -145,21 +143,19 @@
     <div class="lb-title">Топ-5 по массе</div>
     <div id="lbRows"></div>
   </div>
+  <div id="minimapInfo">
+    <div id="debugStats" class="hidden"></div>
+    <div id="minimapTitle">TerraDrill.io</div>
+  </div>
   <div id="minimapWrap"><canvas id="minimapCanvas" width="140" height="140"></canvas></div>
   <div id="upgradePanel">
-    <div id="skillPointsBadge" class="hidden">Очки прокачки: <span id="spCount">0</span></div>
+    <div id="skillPointsBadge" class="hidden">Points: <span id="spCount">0</span></div>
     <div id="statRows"></div>
   </div>
   <div id="bottomHud">
-    <div id="classTitle"><span id="classNameText">Digger</span><span id="classTierPill">Ур. 1</span></div>
-    <div id="xpBarOuter"><div id="xpBarFill"></div><div id="xpBarText">Уровень 1 • 0 / 87 XP</div></div>
-    <div id="subStatsRow">
-      <span>Масса: <b id="massText">100</b></span>
-      <span>Длина: <b id="lenText">7</b></span>
-      <span>Убийств: <b id="killsText">0</b></span>
-      <span>Место: <b id="rankText">#1</b></span>
-    </div>
-    <div id="controlsHint">ЛКМ — огонь • Пробел — форсаж • E — автоогонь • 1–6 — прокачка</div>
+    <div id="hudName">Digger</div>
+    <div id="scoreBar"><span id="scoreText">Score: 0</span></div>
+    <div id="xpBarOuter"><div id="xpBarFill"></div><div id="xpBarText">Lvl 1 Digger</div></div>
   </div>
   <div id="mobileControls" class="hidden">
     <div id="moveJoy" class="joy-zone"><div class="joy-base"><div class="joy-stick"></div></div></div>
@@ -513,6 +509,14 @@
   let creatures=[],player=null,oreVeins=[],orbs=[],bullets=[],particles=[],texts=[],botRespawns=[],spectateId=null;
   const camera={x:0,y:0,zoom:1,shake:0};
   const input={mx:viewW/2,my:viewH/2,wx:0,wy:0,lmb:false,space:false,moveActive:false,moveAngle:0,aimActive:false,aimAngle:0};
+  const keys={w:false,a:false,s:false,d:false};
+  function getMoveInput(){
+    if(input.moveActive)return{active:true,angle:input.moveAngle};
+    const kx=(keys.d?1:0)-(keys.a?1:0);
+    const ky=(keys.s?1:0)-(keys.w?1:0);
+    if(kx!==0||ky!==0)return{active:true,angle:Math.atan2(ky,kx)};
+    return{active:false,angle:0};
+  }
 
   const getMaxHp=c=>Math.round(110+(c.level-1)*14+c.stats.hp*42+CLASSES[c.classId].tier*45);
   const getTargetSegs=c=>clamp(MIN_SEGMENTS+1+Math.floor(Math.max(0,c.mass-100)/85)+Math.floor(c.stats.hp*.9),MIN_SEGMENTS,MAX_SEGMENTS);
@@ -790,15 +794,16 @@
       if(worldTime-c.lastDmg>3&&c.hp<c.maxHp)c.hp=Math.min(c.maxHp,c.hp+(5.5+c.stats.hp*2.4+c.level*.35)*dt);
 
       if(c.isPlayer&&gameMode==='playing'){
-        if(input.moveActive){c.targetAngle=input.moveAngle;}
-        else{const dx=input.wx-c.x,dy=input.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);}
+        const mv=getMoveInput();
+        if(mv.active){c.targetAngle=mv.angle;}
+        else{c.targetAngle=c.angle;}
         if(input.aimActive){input.wx=c.x+Math.cos(input.aimAngle)*260;input.wy=c.y+Math.sin(input.aimAngle)*260;}
         c.boosting=input.space&&c.mass>115;
       }
       else if(c.remotePeerId&&c.remoteInput){
         const ri=c.remoteInput;
         if(ri.moveActive){c.targetAngle=ri.moveAngle;}
-        else{const dx=ri.wx-c.x,dy=ri.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);}
+        else{c.targetAngle=c.angle;}
         c.boosting=!!ri.space&&c.mass>115;
       }
       else{updateBotAI(c,dt);c.boosting=c.aiBoost&&c.mass>125;}
@@ -1203,9 +1208,26 @@
   const hudEl=document.getElementById('hud'),startOv=document.getElementById('startOverlay'),deathOv=document.getElementById('deathOverlay');
   const nickIn=document.getElementById('nicknameInput'),lbRows=document.getElementById('lbRows'),statRows=document.getElementById('statRows');
   const spBadge=document.getElementById('skillPointsBadge'),spCount=document.getElementById('spCount'),evoPanel=document.getElementById('evoPanel'),evoBanner=document.getElementById('evoBanner'),evoCards=document.getElementById('evoCards');
-  const autoPill=document.getElementById('autoFirePill'),fpsText=document.getElementById('fpsText');
-  const clsName=document.getElementById('classNameText'),clsTier=document.getElementById('classTierPill'),xpFill=document.getElementById('xpBarFill'),xpText=document.getElementById('xpBarText');
-  const massText=document.getElementById('massText'),lenText=document.getElementById('lenText'),killsText=document.getElementById('killsText'),rankText=document.getElementById('rankText');
+  const toastStack=document.getElementById('toastStack'),debugStatsEl=document.getElementById('debugStats');
+  let showDebugStats=false;
+  const hudName=document.getElementById('hudName'),scoreText=document.getElementById('scoreText'),xpFill=document.getElementById('xpBarFill'),xpText=document.getElementById('xpBarText');
+
+  function showToast(msg){
+    if(!toastStack)return;
+    const el=document.createElement('div');
+    el.className='toast-item';
+    el.textContent=msg;
+    toastStack.appendChild(el);
+    requestAnimationFrame(()=>{el.classList.add('show');});
+    while(toastStack.children.length>5){
+      toastStack.removeChild(toastStack.firstChild);
+    }
+    setTimeout(()=>{
+      el.classList.remove('show');
+      el.classList.add('fade-out');
+      setTimeout(()=>{if(el.parentNode)el.parentNode.removeChild(el);},460);
+    },2200);
+  }
 
   const statRefs={};
   STATS.forEach((st,i)=>{
@@ -1213,7 +1235,7 @@
     const pw=document.createElement('div');pw.className='stat-pips';const pips=[];
     for(let p=0;p<MAX_STAT_LVL;p++){const d=document.createElement('div');d.className='stat-pip';pw.appendChild(d);pips.push(d);}
     const ct=document.createElement('div');ct.className='stat-content';
-    ct.innerHTML=`<span class="stat-label-wrap"><span class="stat-key">${i+1}</span><span>${st.label}</span></span><span class="stat-plus">+</span>`;
+    ct.innerHTML=`<span class="stat-label-wrap"><span>${st.label}</span></span><span class="stat-key">[${i+1}]</span>`;
     row.appendChild(pw);row.appendChild(ct);
     row.addEventListener('click',()=>{if(player&&gameMode==='playing')upgradeStat(player,st.key);});
     statRows.appendChild(row);statRefs[st.key]={row,pips,color:st.color};
@@ -1225,7 +1247,7 @@
     STATS.forEach(st=>{
       const r=statRefs[st.key],lv=player.stats[st.key],ok=sp>0&&lv<MAX_STAT_LVL;
       r.row.classList.toggle('can-buy',ok);r.row.classList.toggle('disabled',!ok);
-      r.pips.forEach((p,i)=>p.style.background=i<lv?r.color:'rgba(255,255,255,.08)');
+      r.pips.forEach((p,i)=>p.style.background=i<lv?r.color:'transparent');
     });
   }
 
@@ -1261,22 +1283,18 @@
 
   function updateHUD(){
     if(gameMode!=='playing'||!player)return;
-    fpsText.textContent=Math.round(fps);
-    clsName.textContent=CLASSES[player.classId].name;
-    clsTier.textContent=`Ур. ${player.level}`;
+    updateDebugStatsUI();
+    hudName.textContent=player.name||'Digger';
+    scoreText.textContent='Score: '+Math.floor(player.mass);
     const pct=clamp((player.xp/player.xpNeeded)*100,0,100);
     xpFill.style.width=pct+'%';
-    xpText.textContent=`Уровень ${player.level} • ${Math.floor(player.xp)} / ${player.xpNeeded} XP`;
-    massText.textContent=Math.floor(player.mass);
-    lenText.textContent=player.segments.length;
-    killsText.textContent=player.kills;
+    xpText.textContent=`Lvl ${player.level} ${CLASSES[player.classId].name}`;
     updateUpgradeUI();updateEvoUI();
 
     const sorted=creatures.filter(k=>!k.dead).sort((a,b)=>b.mass-a.mass);
-    const rank=sorted.findIndex(k=>k.id===player.id)+1;
-    rankText.textContent=rank>0?`#${rank}`:'-';
     const top5=sorted.slice(0,5),maxM=top5.length?Math.max(100,top5[0].mass):100;
-    lbRows.innerHTML=top5.map((k,i)=>`<div class="lb-row${k.isPlayer?' is-player':''}"><div class="lb-bar" style="width:${(k.mass/maxM)*100}%;background:${k.color}"></div><div class="lb-text"><span class="lb-name">${i+1}. ${k.name}</span><span>${Math.floor(k.mass)}</span></div></div>`).join('');
+    const fmtMass=m=>m>=1000?(m/1000).toFixed(1)+'k':String(Math.floor(m));
+    lbRows.innerHTML=top5.map(k=>`<div class="lb-row${k.isPlayer?' is-player':''}"><div class="lb-bar" style="width:${(k.mass/maxM)*100}%;background:${k.color}"></div><div class="lb-text">${k.name} — ${fmtMass(k.mass)}</div></div>`).join('');
   }
 
   function formatDuration(sec){
@@ -1285,6 +1303,37 @@
     const m=String(Math.floor((s%3600)/60)).padStart(2,'0');
     const r=String(s%60).padStart(2,'0');
     return `${h}:${m}:${r}`;
+  }
+
+  function formatTimeShort(sec){
+    const s=Math.max(0,Math.floor(sec));
+    const h=Math.floor(s/3600);
+    const m=Math.floor((s%3600)/60);
+    const r=s%60;
+    if(h>0)return `${h}h ${m}m ${r}s`;
+    if(m>0)return `${m}m ${r}s`;
+    return `${r}s`;
+  }
+
+  function updateDebugStatsUI(){
+    if(!debugStatsEl)return;
+    if(!showDebugStats||gameMode!=='playing'||!player){
+      debugStatsEl.classList.add('hidden');
+      return;
+    }
+    debugStatsEl.classList.remove('hidden');
+    const totalObjects=oreVeins.length+orbs.length+bullets.length+creatures.length;
+    const aliveTime=formatTimeShort(worldTime-(player.spawnTime||worldTime));
+    const lines=[
+      `FPS: ${Math.round(fps)}`,
+      `Objects: ${totalObjects}`,
+      `Time Alive: ${aliveTime}`
+    ];
+    if(netRole!=='solo'){
+      const pCount=creatures.filter(c=>!c.dead&&(c.isPlayer||c.remotePeerId)).length;
+      lines.push(`Players: ${pCount}`);
+    }
+    debugStatsEl.innerHTML=lines.map(l=>`<div>${l}</div>`).join('');
   }
 
   function showDeath(reason){
@@ -1337,7 +1386,7 @@
   }
   addEventListener('resize',resize);
   canvas.addEventListener('mousemove',e=>{input.mx=e.clientX;input.my=e.clientY;});
-  function sendClientInputNow(){if(netRole==='client'&&gameMode==='playing'&&hostConn&&hostConn.open){netInputAccum=0;hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire,moveActive:input.moveActive,moveAngle:input.moveAngle});}}
+  function sendClientInputNow(){if(netRole==='client'&&gameMode==='playing'&&hostConn&&hostConn.open){netInputAccum=0;const mv=getMoveInput();hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire,moveActive:mv.active,moveAngle:mv.angle});}}
   canvas.addEventListener('mousedown',e=>{if(e.button===0){input.lmb=true;sendClientInputNow();}});
   addEventListener('mouseup',e=>{if(e.button===0){input.lmb=false;sendClientInputNow();}});
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
@@ -1345,16 +1394,34 @@
   addEventListener('keydown',e=>{
     if(document.activeElement===teamChatInput){if(e.key==='Enter'){e.preventDefault();sendChatMessage();}return;}
     if(document.activeElement===nickIn){if(e.key==='Enter')startGame();return;}
+    if(e.code==='KeyW'||e.code==='ArrowUp'){if(!keys.w){keys.w=true;sendClientInputNow();}}
+    if(e.code==='KeyS'||e.code==='ArrowDown'){if(!keys.s){keys.s=true;sendClientInputNow();}}
+    if(e.code==='KeyA'||e.code==='ArrowLeft'){if(!keys.a){keys.a=true;sendClientInputNow();}}
+    if(e.code==='KeyD'||e.code==='ArrowRight'){if(!keys.d){keys.d=true;sendClientInputNow();}}
     if(e.code==='Space'){e.preventDefault();if(!input.space){input.space=true;sendClientInputNow();}}
     if(e.code==='KeyE'&&gameMode==='playing'){
       autoFire=!autoFire;
-      autoPill.className='mini-pill '+(autoFire?'autofire-on':'autofire-off');
-      autoPill.innerHTML=`Автоогонь [E]: <b>${autoFire?'ВКЛ':'ВЫКЛ'}</b>`;
+      showToast(autoFire?'Autofire enabled.':'Autofire disabled.');
+    }
+    if(e.code==='KeyL'&&gameMode==='playing'){
+      showDebugStats=!showDebugStats;
+      updateDebugStatsUI();
     }
     if(gameMode==='playing'&&player&&e.key>='1'&&e.key<='6')upgradeStat(player,STATS[Number(e.key)-1].key);
     if(gameMode==='dead'&&e.key==='Enter')startGame();
   });
-  addEventListener('keyup',e=>{if(e.code==='Space'){input.space=false;sendClientInputNow();}});
+  addEventListener('keyup',e=>{
+    if(e.code==='KeyW'||e.code==='ArrowUp'){keys.w=false;sendClientInputNow();}
+    if(e.code==='KeyS'||e.code==='ArrowDown'){keys.s=false;sendClientInputNow();}
+    if(e.code==='KeyA'||e.code==='ArrowLeft'){keys.a=false;sendClientInputNow();}
+    if(e.code==='KeyD'||e.code==='ArrowRight'){keys.d=false;sendClientInputNow();}
+    if(e.code==='Space'){input.space=false;sendClientInputNow();}
+  });
+  window.addEventListener('blur',()=>{
+    keys.w=false;keys.a=false;keys.s=false;keys.d=false;
+    input.lmb=false;input.space=false;
+    sendClientInputNow();
+  });
 
   document.getElementById('playBtn').addEventListener('click',startGame);
   document.getElementById('respawnBtn').addEventListener('click',startGame);
@@ -1421,7 +1488,8 @@
     netInputAccum+=dt;
     if(gameMode==='playing'&&hostConn&&hostConn.open&&netInputAccum>=0.2){
       netInputAccum=0;
-      hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire,moveActive:input.moveActive,moveAngle:input.moveAngle});
+      const mv=getMoveInput();
+      hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire,moveActive:mv.active,moveAngle:mv.angle});
     }
   }
 
