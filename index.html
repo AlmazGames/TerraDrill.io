@@ -14,8 +14,6 @@
   .hidden{display:none!important}
   #topLeft{position:fixed;top:14px;left:14px;display:flex;flex-direction:column;gap:9px;z-index:14;pointer-events:none}
   .top-badges{display:flex;align-items:center;gap:8px;pointer-events:auto}
-  .icon-btn{width:34px;height:34px;border-radius:9px;border:2px solid var(--bd);background:var(--bg);color:var(--tx);font-size:16px;cursor:pointer;backdrop-filter:blur(4px);transition:.12s}
-  .icon-btn:hover{background:rgba(48,43,38,.92);border-color:rgba(255,255,255,.35)}
   .mini-pill{height:34px;padding:0 11px;border-radius:9px;border:2px solid var(--bd);background:var(--bg);backdrop-filter:blur(4px);font-size:12px;color:rgba(244,242,236,.72);display:flex;align-items:center;gap:6px}
   .mini-pill b{color:#fff}
   .autofire-on b{color:#67eb7a}.autofire-off b{color:#ff7373}
@@ -85,8 +83,7 @@
 <div id="hud" class="hud-layer hidden">
   <div id="topLeft">
     <div class="top-badges">
-      <button id="muteBtn" class="icon-btn" title="Звук">🔊</button>
-      <div id="autoFirePill" class="mini-pill autofire-on">Автоогонь [E]: <b>ВКЛ</b></div>
+      <div id="autoFirePill" class="mini-pill autofire-off">Автоогонь [E]: <b>ВЫКЛ</b></div>
       <div class="mini-pill">FPS: <b id="fpsText">60</b></div>
     </div>
     <div id="evoPanel" class="hidden">
@@ -114,7 +111,7 @@
       <span>Фраги: <b id="killsText">0</b></span>
       <span>Место: <b id="rankText">#1</b></span>
     </div>
-    <div id="controlsHint">ЛКМ / Пробел — форсаж • E — автоогонь • 1–6 — прокачка</div>
+    <div id="controlsHint">ЛКМ — огонь • Пробел — форсаж • E — автоогонь • 1–6 — прокачка</div>
   </div>
 </div>
 
@@ -124,7 +121,7 @@
     <div class="game-tagline">Slither.io + DigDig.io + Diep.io — бури тоннели, собирай золото и эволюционируй!</div>
     <input id="nicknameInput" type="text" maxlength="16" placeholder="Введите ваш ник..." autocomplete="off" spellcheck="false">
     <button id="playBtn" class="play-btn">PLAY</button>
-    <div class="menu-controls"><b>Мышь</b> — движение • <b>ЛКМ / Пробел</b> — форсаж и бурение<br><b>E</b> — автоогонь • <b>1–6</b> — прокачка</div>
+    <div class="menu-controls"><b>Мышь</b> — движение и прицел • <b>ЛКМ</b> — огонь • <b>Пробел</b> — форсаж<br><b>E</b> — автоогонь • <b>1–6</b> — прокачка</div>
   </div>
 </div>
 
@@ -154,7 +151,7 @@
   const MAX_ORBS = 680, MAX_VEINS = 185, MAX_PARTICLES = 320, MAX_STAT_LVL = 7;
 
   const BOT_NAMES = ['MoleKing','ViperTank','BurrowX','SlateBite','GoldRush','CoreHunter','DiggyPro','IronWorm','PrismFang','TunnelRat','GeoBorer','Quartz','SubTerra','MegaMole','Bedrocker'];
-  const BOT_COLORS = ['#e64a4a','#f07040','#38c775','#9d62eb','#e8a82e','#27c2b3','#e85a9e','#82cc33','#5c78e6','#d95c38','#c74dd1','#e0b834'];
+  const ENEMY_COLOR = '#e64a4a';
 
   const STATS = [
     { key:'drill',       label:'Скорость бурения',  color:'#f2a127' },
@@ -196,19 +193,6 @@
   function shadeHex(hex,pct){const num=parseInt(hex.slice(1),16),r=clamp(((num>>16)&255)+Math.round(2.55*pct),0,255),g=clamp(((num>>8)&255)+Math.round(2.55*pct),0,255),b=clamp((num&255)+Math.round(2.55*pct),0,255);return'#'+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1);}
   const lsGet=k=>{try{return localStorage.getItem(k)}catch{return null}};
   const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
-
-  const Sound={
-    ctx:null,muted:false,lastDig:0,lastShot:0,lastOrb:0,
-    init(){if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});return;}const AC=window.AudioContext||window.webkitAudioContext;if(AC)this.ctx=new AC();},
-    tone(f,ef,d,v,type='triangle'){if(this.muted||!this.ctx||this.ctx.state!=='running')return;const now=this.ctx.currentTime,o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type=type;o.frequency.setValueAtTime(f,now);if(ef!==f)o.frequency.exponentialRampToValueAtTime(Math.max(25,ef),now+d);g.gain.setValueAtTime(.001,now);g.gain.linearRampToValueAtTime(v,now+.008);g.gain.exponentialRampToValueAtTime(.001,now+d);o.connect(g);g.connect(this.ctx.destination);o.start(now);o.stop(now+d+.01);},
-    dig(h){const n=performance.now();if(n-this.lastDig<95)return;this.lastDig=n;const f=h>1.8?125:92;this.tone(f,f*.55,.055,.03,'square');},
-    shoot(k){const n=performance.now();const minGap=k==='gatling'||k==='machine'?62:70;if(n-this.lastShot<minGap)return;this.lastShot=n;const f=k==='rail'?880:k==='sniper'?410:k==='gatling'?360:k==='machine'?330:290;this.tone(f,k==='rail'?170:120,k==='rail'?.12:.048,.024,k==='rail'?'sawtooth':'triangle');},
-    orb(){const n=performance.now();if(n-this.lastOrb<65)return;this.lastOrb=n;this.tone(560+Math.random()*220,820,.055,.02,'sine');},
-    veinBreak(g){if(g){this.tone(523,659,.14,.055,'triangle');setTimeout(()=>this.tone(784,1046,.2,.055,'sine'),60);}else this.tone(420,620,.1,.04,'triangle');},
-    levelUp(){[440,554,659,880].forEach((n,i)=>setTimeout(()=>this.tone(n,n,.16,.04,'triangle'),i*60));},
-    evolve(){[392,523,659,784,1046].forEach((n,i)=>setTimeout(()=>this.tone(n,n,.22,.05,'sine'),i*70));},
-    death(){this.tone(200,48,.42,.07,'sawtooth');}
-  };
 
   const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
   const mmCanvas=document.getElementById('minimapCanvas'),mmCtx=mmCanvas.getContext('2d');
@@ -455,7 +439,7 @@
   };
 
   let viewW=innerWidth,viewH=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
-  let gameMode='menu',autoFire=true,nextId=1,worldTime=0,lastFrame=performance.now(),fps=60,hudAccum=0;
+  let gameMode='menu',autoFire=false,nextId=1,worldTime=0,lastFrame=performance.now(),fps=60,hudAccum=0;
   let creatures=[],player=null,oreVeins=[],orbs=[],bullets=[],particles=[],texts=[],botRespawns=[],spectateId=null;
   const camera={x:0,y:0,zoom:1,shake:0};
   const input={mx:viewW/2,my:viewH/2,wx:0,wy:0,lmb:false,space:false};
@@ -527,7 +511,7 @@
     while(c.xp>=c.xpNeeded&&c.level<45){c.xp-=c.xpNeeded;c.level++;c.xpNeeded=xpForNextLevel(c.level);if(c.level<=36)c.skillPoints++;lv=true;}
     if(lv){
       const om=c.maxHp;c.maxHp=getMaxHp(c);c.hp=Math.min(c.maxHp,c.hp+(c.maxHp-om)+18);c.headR=getHeadR(c);
-      if(c.isPlayer&&gameMode==='playing'){Sound.levelUp();spawnText(c.x,c.y-c.headR-14,`УР. ${c.level}!`,'#ffe270',18);spawnBurst(c.x,c.y,'#ffe270',14,70,210,6);updateEvoUI();}
+      if(c.isPlayer&&gameMode==='playing'){spawnText(c.x,c.y-c.headR-14,`УР. ${c.level}!`,'#ffe270',18);spawnBurst(c.x,c.y,'#ffe270',14,70,210,6);updateEvoUI();}
     }
   }
 
@@ -535,7 +519,7 @@
     if(!c||c.dead||c.skillPoints<=0||c.stats[key]>=MAX_STAT_LVL)return false;
     c.stats[key]++;c.skillPoints--;
     if(key==='hp'){const om=c.maxHp;c.maxHp=getMaxHp(c);c.hp=Math.min(c.maxHp,c.hp+(c.maxHp-om)+25);}
-    if(c.isPlayer){Sound.tone(600+c.stats[key]*55,760+c.stats[key]*55,.08,.04,'sine');updateUpgradeUI();}
+    if(c.isPlayer){updateUpgradeUI();}
     return true;
   }
 
@@ -544,7 +528,7 @@
     c.classId=nid;c.maxHp=getMaxHp(c);c.hp=c.maxHp;c.headR=getHeadR(c);
     const nc=CLASSES[nid];
     spawnBurst(c.x,c.y,'#ffe066',24,90,280,8);
-    if(c.isPlayer&&gameMode==='playing'){camera.shake=Math.max(camera.shake,7);Sound.evolve();spawnText(c.x,c.y-c.headR-22,`${nc.name}!`,'#ffe270',22);updateEvoUI();}
+    if(c.isPlayer&&gameMode==='playing'){camera.shake=Math.max(camera.shake,7);spawnText(c.x,c.y-c.headR-22,`${nc.name}!`,'#ffe270',22);updateEvoUI();}
   }
 
   function killCreature(v,killer){
@@ -554,9 +538,9 @@
     spawnBurst(v.x,v.y,v.color,24,60,280,9);spawnBurst(v.x,v.y,'#ffe57f',10,80,220,6);
     if(killer&&killer.id!==v.id&&!killer.dead){
       killer.kills++;const kxp=60+v.level*28;grantXP(killer,kxp,40);
-      if(killer.isPlayer){spawnText(v.x,v.y-24,`УБИТ ${v.name} (+${kxp} XP)`,'#70ff8d',16);camera.shake=Math.max(camera.shake,9);Sound.veinBreak(true);}
+      if(killer.isPlayer){spawnText(v.x,v.y-24,`УБИТ ${v.name} (+${kxp} XP)`,'#70ff8d',16);camera.shake=Math.max(camera.shake,9);}
     }
-    if(v.isPlayer){Sound.death();camera.shake=14;showDeath(killer?`Уничтожил: ${killer.name} (${CLASSES[killer.classId].name})`:'Погиб в глубинах');}
+    if(v.isPlayer){camera.shake=14;showDeath(killer?`Уничтожил: ${killer.name} (${CLASSES[killer.classId].name})`:'Погиб в глубинах');}
     else{botRespawns.push(randRange(2.8,5));if(spectateId===v.id)spectateId=null;}
   }
 
@@ -577,14 +561,13 @@
     let col=owner.color,out=owner.outline,isRail=false;
     if(kind==='sniper_turret'){sp*=1.15;life*=1.1;rad=5.2;}
     else if(kind==='heavy_turret'){dmg*=1.12;rad=7.8;}
-    else if(kind==='rail'){sp*=1.25;dmg*=1.3;pierce=5;col='#72f0ff';out='#145873';isRail=true;}
-    else if(kind==='rail_turret'){sp*=1.08;dmg*=.85;pierce=2;col='#72f0ff';out='#145873';isRail=true;rad=5.4;}
+    else if(kind==='rail'){sp*=1.25;dmg*=1.3;pierce=5;col=owner.isPlayer?'#72f0ff':'#ff7373';out=owner.isPlayer?'#145873':'#7a1919';isRail=true;}
+    else if(kind==='rail_turret'){sp*=1.08;dmg*=.85;pierce=2;col=owner.isPlayer?'#72f0ff':'#ff7373';out=owner.isPlayer?'#145873':'#7a1919';isRail=true;rad=5.4;}
     else if(kind==='heavy_twin'){dmg*=1.15;rad=9.2;}
     else if(kind==='machine'||kind==='gatling'){sp*=randRange(0.96,1.06);}
     else if(kind==='machine_turret'||kind==='gatling_turret'){rad=4.4;dmg*=0.9;}
     if(bullets.length>320)bullets.shift();
     bullets.push({ownerId:owner.id,x,y,vx:Math.cos(shotAng)*sp,vy:Math.sin(shotAng)*sp,damage:dmg,radius:rad,life,pierce,hitIds:pierce>1?new Set():null,color:col,outline:out,isRail});
-    if(owner.isPlayer&&gameMode==='playing')Sound.shoot(kind);
   }
 
   function findTarget(owner,ox,oy,range){
@@ -611,7 +594,7 @@
       spawnBurst(v.x,v.y,v.def.color,16,60,240,8);
       if(att&&!att.dead){
         grantXP(att,v.def.xp*.65,v.def.mass*.35);
-        if(att.isPlayer&&gameMode==='playing'){Sound.veinBreak(v.type==='gold'||v.type==='royal');camera.shake=Math.max(camera.shake,v.type==='royal'?7:v.type==='gold'?4.5:2);spawnText(v.x,v.y-12,`+${v.def.xp} XP`,v.def.color,v.type==='royal'?18:14);}
+        if(att.isPlayer&&gameMode==='playing'){camera.shake=Math.max(camera.shake,v.type==='royal'?7:v.type==='gold'?4.5:2);spawnText(v.x,v.y-12,`+${v.def.xp} XP`,v.def.color,v.type==='royal'?18:14);}
       }
       const n=v.type==='royal'?9:v.type==='gold'?6:v.type==='amethyst'?4:3,ov=(v.def.mass*.68)/n;
       for(let k=0;k<n;k++)spawnOrb(v.x+randRange(-14,14),v.y+randRange(-14,14),ov,v.def.color,clamp(5.5+ov*.14,5.5,11));
@@ -661,7 +644,7 @@
       if(botRespawns[i]<=0){
         botRespawns.splice(i,1);
         const used=new Set(creatures.map(k=>k.name)),av=BOT_NAMES.filter(n=>!used.has(n));
-        const b=createCreature({name:av.length?av[randInt(0,av.length-1)]:'Bot'+randInt(10,99),color:BOT_COLORS[randInt(0,BOT_COLORS.length-1)]});
+        const b=createCreature({name:av.length?av[randInt(0,av.length-1)]:'Bot'+randInt(10,99),color:ENEMY_COLOR});
         const bx=randInt(0,600);if(bx>0)grantXP(b,bx,Math.round(bx*.45));
       }
     }
@@ -673,7 +656,7 @@
       if(c.invuln>0)c.invuln-=dt;if(c.flash>0)c.flash-=dt;if(c.recoil>0)c.recoil=Math.max(0,c.recoil-dt*28);
       if(worldTime-c.lastDmg>3&&c.hp<c.maxHp)c.hp=Math.min(c.maxHp,c.hp+(5.5+c.stats.hp*2.4+c.level*.35)*dt);
 
-      if(c.isPlayer&&gameMode==='playing'){const dx=input.wx-c.x,dy=input.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);c.boosting=(input.lmb||input.space)&&c.mass>115;}
+      if(c.isPlayer&&gameMode==='playing'){const dx=input.wx-c.x,dy=input.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);c.boosting=input.space&&c.mass>115;}
       else{updateBotAI(c,dt);c.boosting=c.aiBoost&&c.mass>125;}
 
       c.angle=lerpAngle(c.angle,c.targetAngle,Math.min(1,dt*(c.boosting?5.6:4.8)));
@@ -700,7 +683,7 @@
         const so=c.headR*(cls.drillType==='triple'?.95:cls.drillType==='triple_narrow'?.62:.65),px=-Math.sin(c.angle)*so,py=Math.cos(c.angle)*so,rs=c.headR*(cls.drillType==='triple'?.85:cls.drillType==='triple_narrow'?.55:.72);
         dug+=Terrain.carve(dxT+px,dyT+py,rs,onScr).count+Terrain.carve(dxT-px,dyT-py,rs,onScr).count;
       }
-      if(dug>0){c.dug+=dug;grantXP(c,dug*(res.maxType===3?6.5:res.maxType===2?4.2:2.1),dug*(res.maxType===3?2.4:res.maxType===2?1.5:.85));if(c.isPlayer&&gameMode==='playing')Sound.dig(res.hardness);}
+      if(dug>0){c.dug+=dug;grantXP(c,dug*(res.maxType===3?6.5:res.maxType===2?4.2:2.1),dug*(res.maxType===3?2.4:res.maxType===2?1.5:.85));}
 
       const tSegs=getTargetSegs(c);
       while(c.segments.length<tSegs){const tl=c.segments[c.segments.length-1];c.segments.push({x:tl.x,y:tl.y,r:getSegR(c,c.segments.length,tSegs),angle:tl.angle,turretAngle:tl.angle,reload:randRange(.2,.8),recoil:0,alt:0});}
@@ -719,11 +702,14 @@
       }
       c.minX=mnX;c.maxX=mxX;c.minY=mnY;c.maxY=mxY;
 
-      const canFire=!c.isPlayer||autoFire,vis=getVision(c)*.85,rlB=Math.max(.18,.58*Math.pow(.87,c.stats.reload))*cls.reloadMult;
+      const vis=getVision(c)*.85,rlB=Math.max(.18,.58*Math.pow(.87,c.stats.reload))*cls.reloadMult;
       c.reload-=dt;
-      const tg=canFire?findTarget(c,c.x,c.y,vis):null;
-      c.turretAngle=lerpAngle(c.turretAngle,tg?Math.atan2(tg.y-c.y,tg.x-c.x):c.isPlayer?Math.atan2(input.wy-c.y,input.wx-c.x):c.angle,Math.min(1,dt*12));
-      if(canFire&&tg&&c.reload<=0){
+      const isPlayerActive=c.isPlayer&&gameMode==='playing';
+      const playerFiring=isPlayerActive&&(input.lmb||autoFire);
+      const tg=c.isPlayer?null:findTarget(c,c.x,c.y,vis);
+      const headAim=isPlayerActive?Math.atan2(input.wy-c.y,input.wx-c.x):tg?Math.atan2(tg.y-c.y,tg.x-c.x):c.angle;
+      c.turretAngle=lerpAngle(c.turretAngle,headAim,Math.min(1,dt*(isPlayerActive?18:12)));
+      if(((isPlayerActive&&playerFiring)||(!c.isPlayer&&tg))&&c.reload<=0){
         c.reload=rlB;c.recoil=cls.headWeapon==='rail'||cls.headWeapon==='heavy_twin'?8:cls.headWeapon==='gatling'||cls.headWeapon==='machine'?3.5:5;
         const ba=c.turretAngle,md=cls.headWeapon==='sniper'||cls.headWeapon==='rail'?c.headR+22:c.headR+12;
         if(cls.headWeapon==='twin'||cls.headWeapon==='heavy_twin'){
@@ -739,11 +725,9 @@
 
       for(let s=cls.turretInterval;s<tot;s+=cls.turretInterval){
         const sg=c.segments[s];sg.reload-=dt;
-        const sr=(cls.segmentWeapon==='sniper_turret'||cls.segmentWeapon==='rail_turret')?vis*.85:360*cls.rangeMult;
-        const st=canFire?findTarget(c,sg.x,sg.y,sr):null;
-        if(st){
-          sg.turretAngle=lerpAngle(sg.turretAngle,Math.atan2(st.y-sg.y,st.x-sg.x),Math.min(1,dt*12));
-          if(sg.reload<=0){
+        if(isPlayerActive){
+          sg.turretAngle=lerpAngle(sg.turretAngle,Math.atan2(input.wy-sg.y,input.wx-sg.x),Math.min(1,dt*18));
+          if(playerFiring&&sg.reload<=0){
             const sMult=cls.segmentWeapon==='gatling_turret'?2.2:cls.segmentWeapon==='machine_turret'?1.85:1.48;
             sg.reload=rlB*sMult;sg.recoil=cls.segmentWeapon==='gatling_turret'||cls.segmentWeapon==='machine_turret'?2.5:4;
             if(cls.segmentWeapon==='gatling_turret'){
@@ -751,8 +735,22 @@
               fireBullet(c,sg.x+Math.cos(sg.turretAngle)*(sg.r*.9+6)+px,sg.y+Math.sin(sg.turretAngle)*(sg.r*.9+6)+py,sg.turretAngle,cls.segmentWeapon,.58);
             }else fireBullet(c,sg.x+Math.cos(sg.turretAngle)*(sg.r*.9+6),sg.y+Math.sin(sg.turretAngle)*(sg.r*.9+6),sg.turretAngle,cls.segmentWeapon,.62);
           }
+        }else{
+          const sr=(cls.segmentWeapon==='sniper_turret'||cls.segmentWeapon==='rail_turret')?vis*.85:360*cls.rangeMult;
+          const st=findTarget(c,sg.x,sg.y,sr);
+          if(st){
+            sg.turretAngle=lerpAngle(sg.turretAngle,Math.atan2(st.y-sg.y,st.x-sg.x),Math.min(1,dt*12));
+            if(sg.reload<=0){
+              const sMult=cls.segmentWeapon==='gatling_turret'?2.2:cls.segmentWeapon==='machine_turret'?1.85:1.48;
+              sg.reload=rlB*sMult;sg.recoil=cls.segmentWeapon==='gatling_turret'||cls.segmentWeapon==='machine_turret'?2.5:4;
+              if(cls.segmentWeapon==='gatling_turret'){
+                sg.alt^=1;const side=(sg.alt?1:-1)*sg.r*0.24,px=-Math.sin(sg.turretAngle)*side,py=Math.cos(sg.turretAngle)*side;
+                fireBullet(c,sg.x+Math.cos(sg.turretAngle)*(sg.r*.9+6)+px,sg.y+Math.sin(sg.turretAngle)*(sg.r*.9+6)+py,sg.turretAngle,cls.segmentWeapon,.58);
+              }else fireBullet(c,sg.x+Math.cos(sg.turretAngle)*(sg.r*.9+6),sg.y+Math.sin(sg.turretAngle)*(sg.r*.9+6),sg.turretAngle,cls.segmentWeapon,.62);
+            }
+          }
+          else sg.turretAngle=lerpAngle(sg.turretAngle,sg.angle,dt*4);
         }
-        else sg.turretAngle=lerpAngle(sg.turretAngle,sg.angle,dt*4);
       }
 
       const dDps=(68+c.stats.drill*26+(c.boosting?35:0))*cls.drillDamageMult;
@@ -811,7 +809,7 @@
       for(const c of creatures){
         if(c.dead||(o.noTimer>0&&o.noOwner===c.id))continue;
         const mr=c.headR+70,d2=distSq(o.x,o.y,c.x,c.y);
-        if(d2<mr*mr){const d=Math.sqrt(d2)||1,p=(1-d/mr)*600+180;o.x+=(c.x-o.x)/d*p*dt;o.y+=(c.y-o.y)/d*p*dt;if(d<c.headR+o.r*.65){grantXP(c,o.xp,o.value);if(c.isPlayer&&gameMode==='playing')Sound.orb();ate=true;break;}}
+        if(d2<mr*mr){const d=Math.sqrt(d2)||1,p=(1-d/mr)*600+180;o.x+=(c.x-o.x)/d*p*dt;o.y+=(c.y-o.y)/d*p*dt;if(d<c.headR+o.r*.65){grantXP(c,o.xp,o.value);ate=true;break;}}
       }
       if(ate)orbs.splice(i,1);
     }
@@ -944,7 +942,7 @@
 
     for(const b of bullets){
       if(b.x+50<mnX||b.x-50>mxX||b.y+50<mnY||b.y-50>mxY)continue;
-      if(b.isRail){ctx.strokeStyle='rgba(120,245,255,.78)';ctx.lineWidth=b.radius*1.4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(b.x-b.vx*.075,b.y-b.vy*.075);ctx.lineTo(b.x,b.y);ctx.stroke();}
+      if(b.isRail){ctx.strokeStyle=b.color==='#72f0ff'?'rgba(120,245,255,.78)':'rgba(255,115,115,.78)';ctx.lineWidth=b.radius*1.4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(b.x-b.vx*.075,b.y-b.vy*.075);ctx.lineTo(b.x,b.y);ctx.stroke();}
       ctx.beginPath();ctx.arc(b.x,b.y,b.radius,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();ctx.lineWidth=2.3;ctx.strokeStyle=b.outline;ctx.stroke();
     }
 
@@ -963,7 +961,6 @@
       if(c.classId==='mega_borer'||c.classId==='gatling_serpent'){poly(ctx,0,0,c.headR*1.16,8,c.angle);ctx.fillStyle='#525d69';ctx.fill();ctx.lineWidth=2.6;ctx.strokeStyle='#1f252c';ctx.stroke();}
       ctx.beginPath();ctx.arc(0,0,c.headR,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=3.4;ctx.strokeStyle=c.outline;ctx.stroke();
       drawHeadTurret(ctx,c.classId,c.headR,c.recoil,fill,c.outline,c.turretAngle);
-      if(c.invuln>0){ctx.strokeStyle='rgba(140,240,255,.65)';ctx.lineWidth=3;ctx.setLineDash([7,6]);ctx.beginPath();ctx.arc(0,0,c.headR+12,worldTime*2,worldTime*2+6.28);ctx.stroke();ctx.setLineDash([]);}
       ctx.restore();
       ctx.font='700 13px Ubuntu,sans-serif';ctx.textAlign='center';ctx.lineWidth=3.4;ctx.strokeStyle='rgba(0,0,0,.78)';ctx.strokeText(c.name,c.x,c.y-c.headR-18);ctx.fillStyle=c.isPlayer?'#8be8ff':'#f4f2ec';ctx.fillText(c.name,c.x,c.y-c.headR-18);
       if(c.hp<c.maxHp){const bw=c.headR*2.2,rat=clamp(c.hp/c.maxHp,0,1);ctx.fillStyle='rgba(15,15,15,.8)';ctx.fillRect(c.x-bw/2-1,c.y+c.headR+11,bw+2,7);ctx.fillStyle=rat>.5?'#5fe062':rat>.25?'#f5c738':'#f05656';ctx.fillRect(c.x-bw/2,c.y+c.headR+12,bw*rat,5);}
@@ -990,7 +987,6 @@
     mmCtx.save();mmCtx.clearRect(0,0,140,140);mmCtx.beginPath();mmCtx.arc(70,70,69,0,Math.PI*2);mmCtx.clip();
     mmCtx.drawImage(Terrain.mmTerrain,0,0);
     const sc=Terrain.mmScale;
-    for(const v of oreVeins){if(!v.def.minimap)continue;mmCtx.fillStyle=v.type==='royal'?'#fff08a':'#ffd13b';mmCtx.beginPath();mmCtx.arc((v.x+ARENA_RADIUS)*sc,(v.y+ARENA_RADIUS)*sc,v.type==='royal'?3.3:2.2,0,Math.PI*2);mmCtx.fill();}
     for(const c of creatures){if(c.dead||c.isPlayer)continue;mmCtx.fillStyle='#ff6b6b';mmCtx.beginPath();mmCtx.arc((c.x+ARENA_RADIUS)*sc,(c.y+ARENA_RADIUS)*sc,c.mass>800?3:2.1,0,Math.PI*2);mmCtx.fill();}
     if(player&&!player.dead){mmCtx.save();mmCtx.translate((player.x+ARENA_RADIUS)*sc,(player.y+ARENA_RADIUS)*sc);mmCtx.rotate(player.angle);mmCtx.beginPath();mmCtx.moveTo(6.5,0);mmCtx.lineTo(-4.5,-4);mmCtx.lineTo(-2.5,0);mmCtx.lineTo(-4.5,4);mmCtx.closePath();mmCtx.fillStyle='#5eeeff';mmCtx.fill();mmCtx.restore();}
     mmCtx.restore();
@@ -1011,7 +1007,7 @@
     const ct=document.createElement('div');ct.className='stat-content';
     ct.innerHTML=`<span class="stat-label-wrap"><span class="stat-key">${i+1}</span><span>${st.label}</span></span><span class="stat-plus">+</span>`;
     row.appendChild(pw);row.appendChild(ct);
-    row.addEventListener('click',()=>{Sound.init();if(player&&gameMode==='playing')upgradeStat(player,st.key);});
+    row.addEventListener('click',()=>{if(player&&gameMode==='playing')upgradeStat(player,st.key);});
     statRows.appendChild(row);statRefs[st.key]={row,pips,color:st.color};
   });
 
@@ -1049,7 +1045,7 @@
       const cv=document.createElement('canvas');cv.width=92;cv.height=72;drawPreview(cv,nid);
       card.appendChild(cv);
       card.insertAdjacentHTML('beforeend',`<div class="evo-name">${nc.name}</div><div class="evo-desc">${nc.desc}</div>`);
-      card.addEventListener('click',()=>{Sound.init();evolve(player,nid);});
+      card.addEventListener('click',()=>{evolve(player,nid);});
       evoCards.appendChild(card);
     });
     evoPanel.classList.remove('hidden');
@@ -1085,7 +1081,6 @@
   }
 
   function startGame(){
-    Sound.init();
     const raw=nickIn.value.trim();const name=raw||'Digger';lsSet('td_nick',raw);
     if(player&&!player.dead)player.dead=true;
     player=createCreature({name,color:'#24a8e6',isPlayer:true});
@@ -1099,7 +1094,7 @@
     for(let i=0;i<155;i++)spawnVein();
     for(let i=0;i<6;i++)spawnVein('royal');
     for(let i=0;i<BOT_COUNT;i++){
-      const b=createCreature({name:BOT_NAMES[i%BOT_NAMES.length],color:BOT_COLORS[i%BOT_COLORS.length]});
+      const b=createCreature({name:BOT_NAMES[i%BOT_NAMES.length],color:ENEMY_COLOR});
       const xp=randInt(0,1100);if(xp>0)grantXP(b,xp,Math.round(xp*.42));
     }
     const saved=lsGet('td_nick');if(saved)nickIn.value=saved;
@@ -1111,7 +1106,7 @@
   }
   addEventListener('resize',resize);
   canvas.addEventListener('mousemove',e=>{input.mx=e.clientX;input.my=e.clientY;});
-  canvas.addEventListener('mousedown',e=>{Sound.init();if(e.button===0)input.lmb=true;});
+  canvas.addEventListener('mousedown',e=>{if(e.button===0)input.lmb=true;});
   addEventListener('mouseup',e=>{if(e.button===0)input.lmb=false;});
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
@@ -1130,9 +1125,6 @@
 
   document.getElementById('playBtn').addEventListener('click',startGame);
   document.getElementById('respawnBtn').addEventListener('click',startGame);
-  document.getElementById('muteBtn').addEventListener('click',function(){
-    Sound.init();Sound.muted=!Sound.muted;this.textContent=Sound.muted?'🔇':'🔊';
-  });
 
   function loop(now){
     const dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;
