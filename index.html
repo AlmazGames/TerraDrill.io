@@ -4,18 +4,39 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>TERRADRILL.IO — Slither + DigDig + Diep</title>
-<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-  :root{--font:'Ubuntu','Segoe UI',Roboto,Arial,sans-serif;--bg:rgba(24,22,20,.74);--bd:rgba(255,255,255,.15);--tx:#f4f2ec}
-  *{box-sizing:border-box;user-select:none;-webkit-user-select:none;margin:0;padding:0}
-  html,body{width:100%;height:100%;overflow:hidden;background:#1e1814;font-family:var(--font);color:var(--tx)}
+  @font-face {
+    font-family: 'UbuntuSans';
+    src: url('https://raw.githubusercontent.com/AlmazGames/almazi4ikgames/main/fonts/UbuntuSans-Medium.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'UbuntuSans';
+    src: url('https://raw.githubusercontent.com/AlmazGames/almazi4ikgames/main/fonts/UbuntuSans-Medium.ttf') format('truetype');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'UbuntuSans';
+    src: url('https://raw.githubusercontent.com/AlmazGames/almazi4ikgames/main/fonts/UbuntuSans-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  :root{--font:'UbuntuSans',sans-serif;--bg:rgba(24,22,20,.74);--bd:rgba(255,255,255,.15);--tx:#f4f2ec}
+  *{box-sizing:border-box;user-select:none;-webkit-user-select:none;margin:0;padding:0;font-family:var(--font)}
+  html,body{width:100%;height:100%;overflow:hidden;background:#1e1814;font-family:var(--font);font-weight:500;color:var(--tx)}
   canvas#gameCanvas{display:block;width:100%;height:100%;cursor:crosshair}
   .hud-layer{position:fixed;inset:0;pointer-events:none;z-index:10}
   .hidden{display:none!important}
   #topLeft{position:fixed;top:14px;left:14px;display:flex;flex-direction:column;gap:9px;z-index:14;pointer-events:none}
   .top-badges{display:flex;align-items:center;gap:8px;pointer-events:auto}
-  .mini-pill{height:34px;padding:0 11px;border-radius:9px;border:2px solid var(--bd);background:var(--bg);backdrop-filter:blur(4px);font-size:12px;color:rgba(244,242,236,.72);display:flex;align-items:center;gap:6px}
-  .mini-pill b{color:#fff}
+  .mini-pill{height:34px;padding:0 11px;border-radius:9px;border:2px solid var(--bd);background:var(--bg);backdrop-filter:blur(4px);font-size:12px;font-weight:500;color:rgba(244,242,236,.72);display:flex;align-items:center;gap:6px}
+  .mini-pill b{color:#fff;font-weight:700}
   .autofire-on b{color:#67eb7a}.autofire-off b{color:#ff7373}
   #evoPanel{display:flex;flex-direction:column;gap:6px;pointer-events:auto}
   .evo-banner{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:#ffe270;text-shadow:0 2px 6px rgba(0,0,0,.8)}
@@ -24,7 +45,7 @@
   .evo-card:hover{transform:translateY(-3px) scale(1.03);border-color:#ffe05c;background:rgba(36,40,48,.96)}
   .evo-card canvas{width:92px;height:72px;border-radius:8px;background:rgba(0,0,0,.28)}
   .evo-name{font-size:12.5px;font-weight:700;color:#fff;text-align:center}
-  .evo-desc{font-size:9.8px;line-height:1.22;color:rgba(240,240,240,.78);text-align:center}
+  .evo-desc{font-size:9.8px;font-weight:500;line-height:1.22;color:rgba(240,240,240,.78);text-align:center}
   #topRight{position:fixed;top:14px;right:14px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;z-index:12}
   #leaderboard{width:208px;padding:9px 10px 10px;border-radius:12px;border:2px solid var(--bd);background:var(--bg);backdrop-filter:blur(4px)}
   .lb-title{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,255,255,.88);text-align:center;margin-bottom:6px}
@@ -45,35 +66,35 @@
   .stat-pip{flex:1;height:100%;border-radius:8px;background:rgba(255,255,255,.08)}
   .stat-content{position:relative;z-index:2;width:100%;padding:0 7px 0 8px;display:flex;align-items:center;justify-content:space-between;font-size:10.8px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95);pointer-events:none}
   .stat-label-wrap{display:flex;align-items:center;gap:6px}
-  .stat-key{width:15px;height:15px;border-radius:4px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);display:inline-flex;align-items:center;justify-content:center;font-size:9.5px}
+  .stat-key{width:15px;height:15px;border-radius:4px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700}
   .stat-plus{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:rgba(255,255,255,.35);background:rgba(0,0,0,.32)}
   .stat-row.can-buy .stat-plus{color:#161616;background:rgba(255,255,255,.94)}
   #bottomHud{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(400px,calc(100vw - 530px));min-width:260px;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:12}
   #classTitle{font-size:18px;font-weight:700;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.85);display:flex;align-items:center;gap:9px}
-  #classTierPill{font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(36,168,230,.9);border:1.5px solid rgba(255,255,255,.35);color:#fff;text-transform:uppercase}
+  #classTierPill{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(36,168,230,.9);border:1.5px solid rgba(255,255,255,.35);color:#fff;text-transform:uppercase}
   #xpBarOuter{position:relative;width:100%;height:22px;border-radius:12px;background:rgba(18,17,16,.84);border:2.5px solid rgba(255,255,255,.2);overflow:hidden}
   #xpBarFill{height:100%;width:0%;border-radius:10px;background:linear-gradient(90deg,#e5b734 0%,#ffe066 100%);transition:width .16s ease-out}
   #xpBarText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95)}
-  #subStatsRow{display:flex;gap:13px;font-size:12px;color:rgba(244,242,236,.88);text-shadow:0 1px 4px rgba(0,0,0,.9)}
-  #subStatsRow b{color:#fff}
-  #controlsHint{font-size:10.5px;color:rgba(244,242,236,.58);text-shadow:0 1px 3px rgba(0,0,0,.85);text-align:center}
+  #subStatsRow{display:flex;gap:13px;font-size:12px;font-weight:500;color:rgba(244,242,236,.88);text-shadow:0 1px 4px rgba(0,0,0,.9)}
+  #subStatsRow b{color:#fff;font-weight:700}
+  #controlsHint{font-size:10.5px;font-weight:500;color:rgba(244,242,236,.58);text-shadow:0 1px 3px rgba(0,0,0,.85);text-align:center}
   .overlay-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(24,19,15,.30) 0%,rgba(16,13,10,.68) 100%);backdrop-filter:blur(2.5px);z-index:30;pointer-events:auto}
   .menu-card{width:min(430px,calc(100vw - 32px));padding:30px 28px 24px;border-radius:20px;background:rgba(24,22,20,.84);border:2.5px solid rgba(255,255,255,.18);box-shadow:0 20px 55px rgba(0,0,0,.65);display:flex;flex-direction:column;align-items:center;gap:15px;text-align:center}
   .game-logo{font-size:40px;font-weight:700;letter-spacing:1px;color:#fff;text-shadow:0 4px 0 #135b7d,0 8px 22px rgba(0,0,0,.65)}
   .game-logo span{color:#ffd447;text-shadow:0 4px 0 #8a5e0d,0 8px 22px rgba(0,0,0,.65)}
-  .game-tagline{font-size:13px;color:rgba(244,242,236,.78);margin-top:-6px}
+  .game-tagline{font-size:13px;font-weight:500;color:rgba(244,242,236,.78);margin-top:-6px}
   #nicknameInput{width:100%;height:46px;padding:0 16px;border-radius:12px;border:2.5px solid rgba(255,255,255,.25);background:rgba(12,11,10,.78);color:#fff;font-family:var(--font);font-size:17px;font-weight:700;text-align:center;outline:none}
   #nicknameInput:focus{border-color:#38bdf8}
   .play-btn{width:100%;height:50px;border-radius:13px;border:3px solid #125878;background:linear-gradient(180deg,#35bdf5 0%,#1d96cf 100%);color:#fff;font-family:var(--font);font-size:20px;font-weight:700;letter-spacing:1.3px;cursor:pointer;box-shadow:0 5px 0 #104964,0 10px 24px rgba(0,0,0,.45)}
   .play-btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
   .play-btn:active{transform:translateY(4px);box-shadow:0 1px 0 #104964}
-  .menu-controls{font-size:11.5px;color:rgba(244,242,236,.65);line-height:1.5}
-  .menu-controls b{color:#ffe270}
+  .menu-controls{font-size:11.5px;font-weight:500;color:rgba(244,242,236,.65);line-height:1.5}
+  .menu-controls b{color:#ffe270;font-weight:700}
   .death-title{font-size:30px;font-weight:700;color:#ff6b6b}
   .death-stats{width:100%;display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
   .death-stat-box{background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.12);border-radius:11px;padding:9px}
   .death-stat-val{font-size:19px;font-weight:700;color:#ffe270}
-  .death-stat-lbl{font-size:11px;color:rgba(244,242,236,.68)}
+  .death-stat-lbl{font-size:11px;font-weight:500;color:rgba(244,242,236,.68)}
   @media(max-width:960px){#upgradePanel{width:205px}#leaderboard{width:176px}#minimapWrap{width:118px;height:118px}#bottomHud{min-width:210px;width:calc(100vw - 430px)}.evo-card{width:112px}}
 </style>
 </head>
@@ -245,7 +266,6 @@
         this.carveGrid(cx,cy,randRange(95,160));
         if(i%2===0){const a2=a+randRange(.4,1.3),l=randRange(200,360);for(let s=1;s<=9;s++)this.carveGrid(cx+Math.cos(a2)*l*(s/9),cy+Math.sin(a2)*l*(s/9),randRange(44,62));}
       }
-      // Snapshot initial map after carving natural caverns so only dug rock regenerates
       this.baseGrid.set(this.grid);
     },
     carveGrid(wx,wy,rad){
@@ -409,7 +429,6 @@
           reg.timer-=dt;
           continue;
         }
-        // Delay backfilling if a creature is standing directly over this cell
         if(reg.fill===0&&this.isCellOccupied(reg.wx,reg.wy)){
           reg.timer=2.0;
           continue;
@@ -760,7 +779,6 @@
       }
     }
 
-    // Creature vs Creature
     for(let i=0;i<creatures.length;i++){
       const a=creatures[i];if(a.dead)continue;
       const ax=a.x+Math.cos(a.angle)*a.headR*1.15,ay=a.y+Math.sin(a.angle)*a.headR*1.15;
@@ -784,7 +802,6 @@
       }
     }
 
-    // Bullets
     for(let i=bullets.length-1;i>=0;i--){
       const b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
       if(b.life<=0||Math.hypot(b.x,b.y)>ARENA_RADIUS){bullets.splice(i,1);continue;}
@@ -896,7 +913,6 @@
     const mCy=clamp(Math.floor((mnY+ARENA_RADIUS)/CHUNK_WORLD),0,CHUNK_COUNT-1),xCy=clamp(Math.floor((mxY+ARENA_RADIUS)/CHUNK_WORLD),0,CHUNK_COUNT-1);
     for(let cy=mCy;cy<=xCy;cy++)for(let cx=mCx;cx<=xCx;cx++){const ch=Terrain.ensureChunk(cx,cy);ctx.drawImage(ch.canvas,ch.startX,ch.startY,CHUNK_WORLD,CHUNK_WORLD);}
 
-    // Orbs (clean flat Diep.io style)
     for(const o of orbs){
       if(o.x<mnX||o.x>mxX||o.y<mnY||o.y>mxY)continue;
       const r=o.r*(1+Math.sin(worldTime*4.5+o.pulse)*.1);
@@ -905,7 +921,6 @@
       ctx.lineWidth=1.8;ctx.strokeStyle=shadeHex(o.color,-36);ctx.stroke();
     }
 
-    // Ore veins & crystals (strictly flat Diep.io style; rare shapes get pulsating 25% opacity clone outline)
     for(const v of oreVeins){
       if(v.x+v.r*2.4<mnX||v.x-v.r*2.4>mxX||v.y+v.r*2.4<mnY||v.y-v.r*2.4>mxY)continue;
       const strokeCol=shadeHex(v.def.color,-38);
@@ -962,7 +977,7 @@
       ctx.beginPath();ctx.arc(0,0,c.headR,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=3.4;ctx.strokeStyle=c.outline;ctx.stroke();
       drawHeadTurret(ctx,c.classId,c.headR,c.recoil,fill,c.outline,c.turretAngle);
       ctx.restore();
-      ctx.font='700 13px Ubuntu,sans-serif';ctx.textAlign='center';ctx.lineWidth=3.4;ctx.strokeStyle='rgba(0,0,0,.78)';ctx.strokeText(c.name,c.x,c.y-c.headR-18);ctx.fillStyle=c.isPlayer?'#8be8ff':'#f4f2ec';ctx.fillText(c.name,c.x,c.y-c.headR-18);
+      ctx.font='700 13px "UbuntuSans", sans-serif';ctx.textAlign='center';ctx.lineWidth=3.4;ctx.strokeStyle='rgba(0,0,0,.78)';ctx.strokeText(c.name,c.x,c.y-c.headR-18);ctx.fillStyle=c.isPlayer?'#8be8ff':'#f4f2ec';ctx.fillText(c.name,c.x,c.y-c.headR-18);
       if(c.hp<c.maxHp){const bw=c.headR*2.2,rat=clamp(c.hp/c.maxHp,0,1);ctx.fillStyle='rgba(15,15,15,.8)';ctx.fillRect(c.x-bw/2-1,c.y+c.headR+11,bw+2,7);ctx.fillStyle=rat>.5?'#5fe062':rat>.25?'#f5c738':'#f05656';ctx.fillRect(c.x-bw/2,c.y+c.headR+12,bw*rat,5);}
     }
 
@@ -972,7 +987,7 @@
       else{ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
     }
     ctx.globalAlpha=1;
-    for(const f of texts){ctx.globalAlpha=clamp(f.life/f.maxLife,0,1);ctx.font=`700 ${f.size}px Ubuntu,sans-serif`;ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(f.text,f.x,f.y);ctx.fillStyle=f.color;ctx.fillText(f.text,f.x,f.y);}
+    for(const f of texts){ctx.globalAlpha=clamp(f.life/f.maxLife,0,1);ctx.font=`700 ${f.size}px "UbuntuSans", sans-serif`;ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(f.text,f.x,f.y);ctx.fillStyle=f.color;ctx.fillText(f.text,f.x,f.y);}
     ctx.globalAlpha=1;
     ctx.restore();
 
@@ -1134,7 +1149,13 @@
     requestAnimationFrame(loop);
   }
 
-  resize();initWorld();requestAnimationFrame(loop);
+  resize();
+  initWorld();
+
+  document.fonts.ready.then(() => {
+    lastFrame = performance.now();
+    requestAnimationFrame(loop);
+  });
 })();
 </script>
 </body>
