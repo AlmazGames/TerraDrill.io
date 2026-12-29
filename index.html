@@ -47,8 +47,7 @@
   .evo-card canvas{width:92px;height:72px;border-radius:8px;background:rgba(0,0,0,.28)}
   .evo-name{font-size:12.5px;font-weight:700;color:#fff;text-align:center}
   .evo-desc{font-size:9.8px;font-weight:500;line-height:1.22;color:rgba(240,240,240,.78);text-align:center}
-  #topRight{position:fixed;top:14px;right:14px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;z-index:12}
-  #leaderboard{width:208px;padding:9px 10px 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88)}
+  #leaderboard{position:fixed;top:14px;right:14px;z-index:12;width:208px;padding:9px 10px 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88);pointer-events:auto}
   .lb-title{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,255,255,.88);text-align:center;margin-bottom:6px}
   .lb-row{position:relative;height:21px;border-radius:2px;background:rgba(0,0,0,.5);overflow:hidden;margin-bottom:4px;border:1px solid #3c3e42}
   .lb-row:last-child{margin-bottom:0}
@@ -56,7 +55,7 @@
   .lb-text{position:relative;z-index:1;height:100%;padding:0 8px;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:#fff;}
   .lb-name{max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lb-row.is-player{border-color:rgba(82,224,255,.85)}
-  #minimapWrap{width:146px;height:146px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e}
+  #minimapWrap{position:fixed;bottom:14px;right:14px;z-index:12;width:146px;height:146px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e;pointer-events:auto}
   #minimapCanvas{width:100%;height:100%;border-radius:50%;display:block}
   #upgradePanel{position:fixed;left:14px;bottom:14px;width:244px;display:flex;flex-direction:column;gap:5px;z-index:13;pointer-events:auto}
   #skillPointsBadge{align-self:flex-end;padding:3px 10px;border-radius:2px;background:#ffd447;color:#161618;font-size:11.5px;font-weight:700;border:2px solid #b59220}
@@ -108,7 +107,7 @@
   #teamCopied{font-size:11px;font-weight:700;color:#67eb7a}
   #teamTitle{font-size:12.5px;font-weight:700;color:#ffffff;margin-top:2px}
   #teamMembers{display:flex;flex-direction:column;align-items:flex-end;font-size:12.5px;font-weight:500;color:#ffffff}
-  @media(max-width:960px){#upgradePanel{width:205px}#leaderboard{width:208px;padding:9px 10px 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88)}#minimapWrap{width:146px;height:146px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e}#bottomHud{min-width:210px;width:calc(100vw - 430px)}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
+  @media(max-width:960px){#upgradePanel{position:fixed;left:14px;bottom:14px;width:205px}#leaderboard{position:fixed;top:14px;right:14px;width:176px;padding:7px 8px 8px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88)}#minimapWrap{position:fixed;bottom:14px;right:14px;width:118px;height:118px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e}#bottomHud{min-width:210px;width:calc(100vw - 430px)}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
 </style>
 </head>
 <body>
@@ -125,13 +124,11 @@
       <div class="evo-cards" id="evoCards"></div>
     </div>
   </div>
-  <div id="topRight">
-    <div id="leaderboard">
-      <div class="lb-title">Топ-5 по массе</div>
-      <div id="lbRows"></div>
-    </div>
-    <div id="minimapWrap"><canvas id="minimapCanvas" width="140" height="140"></canvas></div>
+  <div id="leaderboard">
+    <div class="lb-title">Топ-5 по массе</div>
+    <div id="lbRows"></div>
   </div>
+  <div id="minimapWrap"><canvas id="minimapCanvas" width="140" height="140"></canvas></div>
   <div id="upgradePanel">
     <div id="skillPointsBadge" class="hidden">Очки прокачки: <span id="spCount">0</span></div>
     <div id="statRows"></div>
@@ -1196,13 +1193,14 @@
   }
   addEventListener('resize',resize);
   canvas.addEventListener('mousemove',e=>{input.mx=e.clientX;input.my=e.clientY;});
-  canvas.addEventListener('mousedown',e=>{if(e.button===0)input.lmb=true;});
-  addEventListener('mouseup',e=>{if(e.button===0)input.lmb=false;});
+  function sendClientInputNow(){if(netRole==='client'&&gameMode==='playing'&&hostConn&&hostConn.open){netInputAccum=0;hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire});}}
+  canvas.addEventListener('mousedown',e=>{if(e.button===0){input.lmb=true;sendClientInputNow();}});
+  addEventListener('mouseup',e=>{if(e.button===0){input.lmb=false;sendClientInputNow();}});
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
   addEventListener('keydown',e=>{
     if(document.activeElement===nickIn){if(e.key==='Enter')startGame();return;}
-    if(e.code==='Space'){e.preventDefault();input.space=true;}
+    if(e.code==='Space'){e.preventDefault();if(!input.space){input.space=true;sendClientInputNow();}}
     if(e.code==='KeyE'&&gameMode==='playing'){
       autoFire=!autoFire;
       autoPill.className='mini-pill '+(autoFire?'autofire-on':'autofire-off');
@@ -1211,7 +1209,7 @@
     if(gameMode==='playing'&&player&&e.key>='1'&&e.key<='6')upgradeStat(player,STATS[Number(e.key)-1].key);
     if(gameMode==='dead'&&e.key==='Enter')startGame();
   });
-  addEventListener('keyup',e=>{if(e.code==='Space')input.space=false;});
+  addEventListener('keyup',e=>{if(e.code==='Space'){input.space=false;sendClientInputNow();}});
 
   document.getElementById('playBtn').addEventListener('click',startGame);
   document.getElementById('respawnBtn').addEventListener('click',startGame);
@@ -1240,7 +1238,7 @@
 
   function updateClientInterp(dt){
     worldTime+=dt;
-    const t=Math.min(1,dt*14);
+    const t=Math.min(1,dt*8);
     for(const c of creatures){
       const trg=clientInterp.get(c.id);
       if(!trg)continue;
@@ -1270,7 +1268,7 @@
     input.wx=camera.x+(input.mx-viewW/2)/camera.zoom;
     input.wy=camera.y+(input.my-viewH/2)/camera.zoom;
     netInputAccum+=dt;
-    if(gameMode==='playing'&&hostConn&&hostConn.open&&netInputAccum>=0.05){
+    if(gameMode==='playing'&&hostConn&&hostConn.open&&netInputAccum>=0.2){
       netInputAccum=0;
       hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire});
     }
@@ -1285,7 +1283,7 @@
       update(dt);
       if(netRole==='host'){
         netStateAccum+=dt;
-        if(netStateAccum>=0.05){netStateAccum=0;broadcastState();}
+        if(netStateAccum>=0.2){netStateAccum=0;broadcastState();}
       }
     }
     render();
