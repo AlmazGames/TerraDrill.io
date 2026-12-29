@@ -1,0 +1,2210 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"math"
+	"math/rand"
+	"net/http"
+	"os"
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+const (
+	ArenaRadius = 4480.0
+	WorldSize   = ArenaRadius * 2.0
+	CellSize    = 32.0
+	GridDim     = int(WorldSize / CellSize)
+	MinSegments = 6
+	MaxSegments = 44
+	BotCount    = 12
+	MaxOrbs     = 350
+	OrbValScale = 900.0 / 350.0
+	MaxVeins    = 270
+	MaxBullets  = 320
+	MaxStatLvl  = 7
+	MaxPlayers  = 35
+	EnemyColor  = "#e64a4a"
+	PlayerColor = "#24a8e6"
+	PhysicsHz   = 28
+	BroadcastHz = 20
+	CullMargin  = 250.0
+)
+
+var BotNames = []string{
+	"MoleKing", "ViperTank", "BurrowX", "SlateBite", "GoldRush",
+	"CoreHunter", "DiggyPro", "IronWorm", "PrismFang", "TunnelRat",
+	"GeoBorer", "Quartz", "SubTerra", "MegaMole", "Bedrocker",
+}
+
+var StatKeys = []string{"drill", "speed", "hp", "damage", "reload", "bulletSpeed"}
+
+type ClassDef struct {
+	ID                string   `json:"id"`
+	Name              string   `json:"name"`
+	Tier              int      `json:"tier"`
+	Zoom              float64  `json:"zoom"`
+	DrillType         string   `json:"drillType"`
+	DrillWidthMult    float64  `json:"drillWidthMult"`
+	IgnoreTerrainSlow bool     `json:"ignoreTerrainSlow"`
+	TurretInterval    int      `json:"turretInterval"`
+	HeadWeapon        string   `json:"headWeapon"`
+	SegmentWeapon     string   `json:"segmentWeapon"`
+	DamageMult        float64  `json:"damageMult"`
+	ReloadMult        float64  `json:"reloadMult"`
+	BulletSpeedMult   float64  `json:"bulletSpeedMult"`
+	RangeMult         float64  `json:"rangeMult"`
+	BulletRadius      float64  `json:"bulletRadius"`
+	BulletPierce      int      `json:"bulletPierce"`
+	DrillDamageMult   float64  `json:"drillDamageMult"`
+	ArmorMult         float64  `json:"armorMult"`
+	Spread            float64  `json:"spread"`
+	EvolvesTo         []string `json:"evolvesTo"`
+}
+
+var Classes = map[string]ClassDef{
+	"digger":          {ID: "digger", Name: "Digger", Tier: 0, Zoom: 1.0, DrillType: "single", DrillWidthMult: 1.15, IgnoreTerrainSlow: false, TurretInterval: 4, HeadWeapon: "cannon", SegmentWeapon: "turret", DamageMult: 1, ReloadMult: 1, BulletSpeedMult: 1, RangeMult: 1, BulletRadius: 6, BulletPierce: 1, DrillDamageMult: 1, ArmorMult: 1, Spread: 0, EvolvesTo: []string{"twin_drill", "sniper_worm", "machine_worm"}},
+	"twin_drill":      {ID: "twin_drill", Name: "Twin-Drill", Tier: 1, Zoom: 0.92, DrillType: "twin", DrillWidthMult: 1.84, IgnoreTerrainSlow: false, TurretInterval: 3, HeadWeapon: "twin", SegmentWeapon: "turret", DamageMult: 0.92, ReloadMult: 0.88, BulletSpeedMult: 1.05, RangeMult: 1.05, BulletRadius: 6.5, BulletPierce: 1, DrillDamageMult: 1.45, ArmorMult: 0.92, Spread: 0, EvolvesTo: []string{"mega_borer"}},
+	"sniper_worm":     {ID: "sniper_worm", Name: "Sniper-Worm", Tier: 1, Zoom: 0.77, DrillType: "pointed", DrillWidthMult: 1.12, IgnoreTerrainSlow: false, TurretInterval: 3, HeadWeapon: "sniper", SegmentWeapon: "sniper_turret", DamageMult: 1.55, ReloadMult: 1.35, BulletSpeedMult: 1.42, RangeMult: 1.55, BulletRadius: 6.2, BulletPierce: 1, DrillDamageMult: 1.1, ArmorMult: 1, Spread: 0, EvolvesTo: []string{"rail_serpent"}},
+	"machine_worm":    {ID: "machine_worm", Name: "Machine-Worm", Tier: 1, Zoom: 0.91, DrillType: "broad", DrillWidthMult: 1.2, IgnoreTerrainSlow: false, TurretInterval: 3, HeadWeapon: "machine", SegmentWeapon: "machine_turret", DamageMult: 0.72, ReloadMult: 0.48, BulletSpeedMult: 1.14, RangeMult: 1.02, BulletRadius: 5.2, BulletPierce: 1, DrillDamageMult: 1.1, ArmorMult: 1, Spread: 0.12, EvolvesTo: []string{"gatling_serpent"}},
+	"mega_borer":      {ID: "mega_borer", Name: "Mega-Borer", Tier: 2, Zoom: 0.84, DrillType: "triple", DrillWidthMult: 2.3, IgnoreTerrainSlow: true, TurretInterval: 3, HeadWeapon: "heavy_twin", SegmentWeapon: "heavy_turret", DamageMult: 1.45, ReloadMult: 0.95, BulletSpeedMult: 1.15, RangeMult: 1.18, BulletRadius: 9.5, BulletPierce: 1, DrillDamageMult: 2.1, ArmorMult: 0.82, Spread: 0, EvolvesTo: []string{}},
+	"rail_serpent":    {ID: "rail_serpent", Name: "Rail-Serpent", Tier: 2, Zoom: 0.65, DrillType: "rail", DrillWidthMult: 1.25, IgnoreTerrainSlow: false, TurretInterval: 3, HeadWeapon: "rail", SegmentWeapon: "rail_turret", DamageMult: 2.05, ReloadMult: 1.48, BulletSpeedMult: 2.05, RangeMult: 1.9, BulletRadius: 6.8, BulletPierce: 4, DrillDamageMult: 1.25, ArmorMult: 0.95, Spread: 0, EvolvesTo: []string{}},
+	"gatling_serpent": {ID: "gatling_serpent", Name: "Gatling-Serpent", Tier: 2, Zoom: 0.82, DrillType: "triple_narrow", DrillWidthMult: 1.42, IgnoreTerrainSlow: false, TurretInterval: 3, HeadWeapon: "gatling", SegmentWeapon: "gatling_turret", DamageMult: 0.78, ReloadMult: 0.34, BulletSpeedMult: 1.24, RangeMult: 1.15, BulletRadius: 5.5, BulletPierce: 1, DrillDamageMult: 1.32, ArmorMult: 0.88, Spread: 0.16, EvolvesTo: []string{}},
+}
+
+type VeinDef struct {
+	HP    float64
+	XP    float64
+	Mass  float64
+	R     float64
+	Color string
+	Glow  string
+	Sides int
+}
+
+var VeinTypes = map[string]VeinDef{
+	"amber":    {HP: 20, XP: 28, Mass: 22, R: 14, Color: "#f59f2a", Glow: "#ffd080", Sides: 4},
+	"crystal":  {HP: 58, XP: 78, Mass: 58, R: 21, Color: "#39dcf2", Glow: "#9cf5ff", Sides: 6},
+	"amethyst": {HP: 115, XP: 155, Mass: 110, R: 27, Color: "#c45af5", Glow: "#eba8ff", Sides: 5},
+	"gold":     {HP: 185, XP: 270, Mass: 190, R: 34, Color: "#ffd13b", Glow: "#fff099", Sides: 7},
+	"royal":    {HP: 420, XP: 620, Mass: 420, R: 46, Color: "#ffba1a", Glow: "#ffe980", Sides: 8},
+}
+
+func clamp(v, a, b float64) float64 {
+	if v < a {
+		return a
+	}
+	if v > b {
+		return b
+	}
+	return v
+}
+
+func clampInt(v, a, b int) int {
+	if v < a {
+		return a
+	}
+	if v > b {
+		return b
+	}
+	return v
+}
+
+func lerp(a, b, t float64) float64 { return a + (b-a)*t }
+
+func distSq(x1, y1, x2, y2 float64) float64 {
+	dx, dy := x2-x1, y2-y1
+	return dx*dx + dy*dy
+}
+
+func dist(x1, y1, x2, y2 float64) float64 { return math.Hypot(x2-x1, y2-y1) }
+
+func randRange(a, b float64) float64 { return a + rand.Float64()*(b-a) }
+
+func randInt(a, b int) int { return a + rand.Intn(b-a+1) }
+
+func angleDiff(a, b float64) float64 {
+	d := b - a
+	for d > math.Pi {
+		d -= math.Pi * 2
+	}
+	for d < -math.Pi {
+		d += math.Pi * 2
+	}
+	return d
+}
+
+func lerpAngle(a, b, t float64) float64 { return a + angleDiff(a, b)*t }
+
+func xpForNextLevel(l int) float64 {
+	return math.Round(45 + float64(l)*28 + math.Pow(float64(l), 1.55)*14)
+}
+
+func shadeHex(hex string, pct int) string {
+	if len(hex) < 7 || hex[0] != '#' {
+		return hex
+	}
+	n, err := strconv.ParseUint(hex[1:7], 16, 32)
+	if err != nil {
+		return hex
+	}
+	delta := int(math.Round(2.55 * float64(pct)))
+	r := clampInt(int((n>>16)&255)+delta, 0, 255)
+	g := clampInt(int((n>>8)&255)+delta, 0, 255)
+	b := clampInt(int(n&255)+delta, 0, 255)
+	return fmt.Sprintf("#%02x%02x%02x", r, g, b)
+}
+
+func rainbowColor(t float64, sat, light int) string {
+	h := math.Mod(t, 360)
+	if h < 0 {
+		h += 360
+	}
+	return fmt.Sprintf("hsl(%.0f,%d%%,%d%%)", h, sat, light)
+}
+
+type RegenCell struct {
+	Idx   int
+	GX    int
+	GY    int
+	WX    float64
+	WY    float64
+	Type  uint8
+	Timer float64
+	Fill  float64
+}
+
+type CarveItem struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	R int `json:"r"`
+}
+
+type CarveResult struct {
+	Count    int
+	MaxType  uint8
+	Hardness float64
+}
+
+type Terrain struct {
+	Grid       []uint8
+	BaseGrid   []uint8
+	RegenState map[int]*RegenCell
+	CarveBatch []CarveItem
+}
+
+func NewTerrain() *Terrain {
+	t := &Terrain{
+		Grid:       make([]uint8, GridDim*GridDim),
+		BaseGrid:   make([]uint8, GridDim*GridDim),
+		RegenState: make(map[int]*RegenCell),
+	}
+	t.Gen()
+	return t
+}
+
+func (t *Terrain) sampleType(wx, wy float64) uint8 {
+	r := math.Hypot(wx, wy) / ArenaRadius
+	n := (math.Sin(wx*0.0021+math.Cos(wy*0.0018)*1.4)+math.Cos(wy*0.0023-math.Sin(wx*0.0015)*1.2))*0.45 + math.Sin(wx*0.0049+wy*0.0037)*0.22
+	if r > 0.72 && n > -0.25 {
+		return 3
+	}
+	if r > 0.40 && n > 0.18 {
+		return 2
+	}
+	if n > 0.55 {
+		return 3
+	}
+	if n > 0.08 {
+		return 2
+	}
+	return 1
+}
+
+func (t *Terrain) Gen() {
+	clear(t.RegenState)
+	t.CarveBatch = t.CarveBatch[:0]
+	outer2 := (ArenaRadius + 40) * (ArenaRadius + 40)
+	for gy := 0; gy < GridDim; gy++ {
+		wy := (float64(gy)+0.5)*CellSize - ArenaRadius
+		for gx := 0; gx < GridDim; gx++ {
+			wx := (float64(gx)+0.5)*CellSize - ArenaRadius
+			if wx*wx+wy*wy > outer2 {
+				t.Grid[gy*GridDim+gx] = 3
+			} else {
+				t.Grid[gy*GridDim+gx] = t.sampleType(wx, wy)
+			}
+		}
+	}
+	t.carveGrid(0, 0, 260)
+	for i := 0; i < 20; i++ {
+		a := (float64(i)/20.0)*math.Pi*2 + randRange(-0.18, 0.18)
+		r := randRange(580, ArenaRadius-420)
+		cx, cy := math.Cos(a)*r, math.Sin(a)*r
+		t.carveGrid(cx, cy, randRange(95, 160))
+		if i%2 == 0 {
+			a2 := a + randRange(0.4, 1.3)
+			l := randRange(200, 360)
+			for s := 1; s <= 9; s++ {
+				t.carveGrid(cx+math.Cos(a2)*l*(float64(s)/9.0), cy+math.Sin(a2)*l*(float64(s)/9.0), randRange(44, 62))
+			}
+		}
+	}
+	copy(t.BaseGrid, t.Grid)
+}
+
+func (t *Terrain) carveGrid(wx, wy, rad float64) {
+	minX := clampInt(int(math.Floor((wx-rad+ArenaRadius)/CellSize)), 0, GridDim-1)
+	maxX := clampInt(int(math.Floor((wx+rad+ArenaRadius)/CellSize)), 0, GridDim-1)
+	minY := clampInt(int(math.Floor((wy-rad+ArenaRadius)/CellSize)), 0, GridDim-1)
+	maxY := clampInt(int(math.Floor((wy+rad+ArenaRadius)/CellSize)), 0, GridDim-1)
+	r2 := rad * rad
+	for gy := minY; gy <= maxY; gy++ {
+		dy := (float64(gy)+0.5)*CellSize - ArenaRadius - wy
+		for gx := minX; gx <= maxX; gx++ {
+			dx := (float64(gx)+0.5)*CellSize - ArenaRadius - wx
+			if dx*dx+dy*dy <= r2 {
+				t.Grid[gy*GridDim+gx] = 0
+			}
+		}
+	}
+}
+
+func (t *Terrain) GetCell(wx, wy float64) uint8 {
+	gx := int(math.Floor((wx + ArenaRadius) / CellSize))
+	gy := int(math.Floor((wy + ArenaRadius) / CellSize))
+	if gx < 0 || gx >= GridDim || gy < 0 || gy >= GridDim {
+		return 3
+	}
+	return t.Grid[gy*GridDim+gx]
+}
+
+func (t *Terrain) SampleHardness(wx, wy, rad float64) float64 {
+	pts := [5][2]float64{{wx, wy}, {wx + rad*0.55, wy}, {wx - rad*0.55, wy}, {wx, wy + rad*0.55}, {wx, wy - rad*0.55}}
+	s := 0.0
+	for _, p := range pts {
+		c := t.GetCell(p[0], p[1])
+		if c == 1 {
+			s += 1
+		} else if c == 2 {
+			s += 1.9
+		} else if c >= 3 {
+			s += 2.7
+		}
+	}
+	return s / 5.0
+}
+
+func (t *Terrain) Carve(wx, wy, rad float64) CarveResult {
+	minX := clampInt(int(math.Floor((wx-rad+ArenaRadius)/CellSize)), 0, GridDim-1)
+	maxX := clampInt(int(math.Floor((wx+rad+ArenaRadius)/CellSize)), 0, GridDim-1)
+	minY := clampInt(int(math.Floor((wy-rad+ArenaRadius)/CellSize)), 0, GridDim-1)
+	maxY := clampInt(int(math.Floor((wy+rad+ArenaRadius)/CellSize)), 0, GridDim-1)
+	r2 := rad * rad
+	count := 0
+	var maxType uint8
+	hSum := 0.0
+	for gy := minY; gy <= maxY; gy++ {
+		cy := (float64(gy)+0.5)*CellSize - ArenaRadius
+		dy := cy - wy
+		for gx := minX; gx <= maxX; gx++ {
+			cx := (float64(gx)+0.5)*CellSize - ArenaRadius
+			dx := cx - wx
+			if dx*dx+dy*dy <= r2 {
+				idx := gy*GridDim + gx
+				cell := t.Grid[idx]
+				if cell != 0 {
+					t.Grid[idx] = 0
+					count++
+					if cell > maxType {
+						maxType = cell
+					}
+					if cell == 1 {
+						hSum += 1
+					} else if cell == 2 {
+						hSum += 2.2
+					} else {
+						hSum += 3.2
+					}
+					if t.BaseGrid[idx] > 0 {
+						t.RegenState[idx] = &RegenCell{
+							Idx: idx, GX: gx, GY: gy, WX: cx, WY: cy,
+							Type: t.BaseGrid[idx], Timer: randRange(15, 30), Fill: 0,
+						}
+					}
+				} else if reg, ok := t.RegenState[idx]; ok {
+					if reg.Fill > 0 {
+						reg.Fill = 0
+						reg.Timer = randRange(15, 30)
+					} else if reg.Timer < 10 {
+						reg.Timer = randRange(15, 30)
+					}
+				}
+			}
+		}
+	}
+	if count > 0 {
+		t.CarveBatch = append(t.CarveBatch, CarveItem{
+			X: int(math.Round(wx)),
+			Y: int(math.Round(wy)),
+			R: int(math.Round(rad)),
+		})
+	}
+	hardness := 0.0
+	if count > 0 {
+		hardness = hSum / float64(count)
+	}
+	return CarveResult{Count: count, MaxType: maxType, Hardness: hardness}
+}
+
+func (t *Terrain) UpdateRegen(dt float64, creatures []*Creature) {
+	if len(t.RegenState) == 0 {
+		return
+	}
+	var done []int
+	for idx, reg := range t.RegenState {
+		if reg.Timer > 0 {
+			reg.Timer -= dt
+			continue
+		}
+		if reg.Fill == 0 && isCellOccupied(reg.WX, reg.WY, creatures) {
+			reg.Timer = 2.0
+			continue
+		}
+		reg.Fill = math.Min(1, reg.Fill+dt*0.33)
+		if reg.Fill >= 1 {
+			t.Grid[reg.Idx] = reg.Type
+			done = append(done, idx)
+		}
+	}
+	for _, idx := range done {
+		delete(t.RegenState, idx)
+	}
+}
+
+func isCellOccupied(wx, wy float64, creatures []*Creature) bool {
+	const m = 34.0
+	for _, c := range creatures {
+		if c.Dead {
+			continue
+		}
+		if wx+m < c.MinX || wx-m > c.MaxX || wy+m < c.MinY || wy-m > c.MaxY {
+			continue
+		}
+		for _, sg := range c.Segments {
+			r := sg.R + m
+			if distSq(wx, wy, sg.X, sg.Y) < r*r {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type Segment struct {
+	X           float64
+	Y           float64
+	R           float64
+	Angle       float64
+	TurretAngle float64
+	Reload      float64
+	Recoil      float64
+	Alt         int
+	HP          float64
+	MaxHP       float64
+	LastDmg     float64
+	Flash       float64
+}
+
+type StatsMap struct {
+	Drill       int `json:"drill"`
+	Speed       int `json:"speed"`
+	HP          int `json:"hp"`
+	Damage      int `json:"damage"`
+	Reload      int `json:"reload"`
+	BulletSpeed int `json:"bulletSpeed"`
+}
+
+func (s *StatsMap) Get(key string) int {
+	switch key {
+	case "drill":
+		return s.Drill
+	case "speed":
+		return s.Speed
+	case "hp":
+		return s.HP
+	case "damage":
+		return s.Damage
+	case "reload":
+		return s.Reload
+	case "bulletSpeed":
+		return s.BulletSpeed
+	}
+	return MaxStatLvl
+}
+
+func (s *StatsMap) Inc(key string) bool {
+	switch key {
+	case "drill":
+		if s.Drill >= MaxStatLvl {
+			return false
+		}
+		s.Drill++
+		return true
+	case "speed":
+		if s.Speed >= MaxStatLvl {
+			return false
+		}
+		s.Speed++
+		return true
+	case "hp":
+		if s.HP >= MaxStatLvl {
+			return false
+		}
+		s.HP++
+		return true
+	case "damage":
+		if s.Damage >= MaxStatLvl {
+			return false
+		}
+		s.Damage++
+		return true
+	case "reload":
+		if s.Reload >= MaxStatLvl {
+			return false
+		}
+		s.Reload++
+		return true
+	case "bulletSpeed":
+		if s.BulletSpeed >= MaxStatLvl {
+			return false
+		}
+		s.BulletSpeed++
+		return true
+	}
+	return false
+}
+
+type PlayerInput struct {
+	WX         float64
+	WY         float64
+	LMB        bool
+	Space      bool
+	AutoFire   bool
+	MoveActive bool
+	MoveAngle  float64
+}
+
+type Creature struct {
+	ID          int
+	Name        string
+	SpawnTime   float64
+	IsBot       bool
+	Client      *Client
+	Color       string
+	Outline     string
+	Highlight   string
+	ClassID     string
+	X           float64
+	Y           float64
+	Angle       float64
+	TargetAngle float64
+	DrillPhase  float64
+	DrillSpin   float64
+	Level       int
+	XP          float64
+	XPNeeded    float64
+	Mass        float64
+	PeakMass    float64
+	SkillPoints int
+	Stats       StatsMap
+	HP          float64
+	MaxHP       float64
+	LastDmg     float64
+	Invuln      float64
+	Flash       float64
+	Boosting    bool
+	BoostAccum  float64
+	HeadR       float64
+	TurretAngle float64
+	Reload      float64
+	Recoil      float64
+	TwinAlt     int
+	GatlingAlt  int
+	Segments    []Segment
+	Kills       int
+	Dug         int
+	MinX        float64
+	MaxX        float64
+	MinY        float64
+	MaxY        float64
+	AIBranch    string
+	AITimer     float64
+	AITx        float64
+	AITy        float64
+	AIBoost     bool
+	Dead        bool
+	Input       PlayerInput
+}
+
+type OreVein struct {
+	ID           int
+	Type         string
+	Def          VeinDef
+	X            float64
+	Y            float64
+	R            float64
+	HP           float64
+	MaxHP        float64
+	HasAura      bool
+	IsRainbow    bool
+	XPMult       float64
+	Angle        float64
+	Spin         float64
+	Flash        float64
+	PO           float64
+	RainbowPhase float64
+}
+
+type Orb struct {
+	X       float64
+	Y       float64
+	VX      float64
+	VY      float64
+	Value   float64
+	XP      float64
+	Color   string
+	R       float64
+	Pulse   float64
+	Life    float64
+	NoOwner int
+	NoTimer float64
+}
+
+type Bullet struct {
+	OwnerID int
+	X       float64
+	Y       float64
+	VX      float64
+	VY      float64
+	Damage  float64
+	Radius  float64
+	Life    float64
+	Pierce  int
+	HitIDs  map[int]bool
+	Color   string
+	Outline string
+	IsRail  bool
+}
+
+type Client struct {
+	Conn       *websocket.Conn
+	Send       chan []byte
+	Name       string
+	CreatureID int
+	ViewW      float64
+	ViewH      float64
+	Closed     bool
+	mu         sync.Mutex
+}
+
+func (c *Client) trySend(data []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Closed {
+		return
+	}
+	select {
+	case c.Send <- data:
+	default:
+	}
+}
+
+func (c *Client) close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.Closed {
+		c.Closed = true
+		close(c.Send)
+		_ = c.Conn.Close()
+	}
+}
+
+type GameServer struct {
+	mu          sync.Mutex
+	terrain     *Terrain
+	creatures   []*Creature
+	oreVeins    []*OreVein
+	orbs        []*Orb
+	bullets     []*Bullet
+	botRespawns []float64
+	clients     map[*Client]bool
+	nextID      int
+	worldTime   float64
+}
+
+func NewGameServer() *GameServer {
+	s := &GameServer{
+		terrain: NewTerrain(),
+		clients: make(map[*Client]bool),
+		nextID:  1,
+	}
+	for i := 0; i < 225; i++ {
+		s.spawnVein("")
+	}
+	for i := 0; i < 8; i++ {
+		s.spawnVein("royal")
+	}
+	shuffled := make([]string, len(BotNames))
+	copy(shuffled, BotNames)
+	rand.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+	for i := 0; i < BotCount; i++ {
+		b := s.createCreature("[bot] "+shuffled[i%len(shuffled)], EnemyColor, nil)
+		xp := float64(randInt(0, 1100))
+		if xp > 0 {
+			s.grantXP(b, xp, math.Round(xp*0.42))
+		}
+	}
+	return s
+}
+
+func getMaxHp(c *Creature) float64 {
+	return math.Round(110 + float64(c.Level-1)*14 + float64(c.Stats.HP)*42 + float64(Classes[c.ClassID].Tier)*45)
+}
+
+func getTargetSegs(c *Creature) int {
+	return clampInt(MinSegments+1+int(math.Floor(math.Max(0, c.Mass-100)/85))+int(math.Floor(float64(c.Stats.HP)*0.9)), MinSegments, MaxSegments)
+}
+
+func getHeadR(c *Creature) float64 {
+	return 19.5 + float64(Classes[c.ClassID].Tier)*2.5 + math.Min(float64(c.Level)*0.22, 5.5) + math.Min((c.Mass-100)/1800, 4)
+}
+
+func getSegR(c *Creature, i, t int) float64 {
+	if i == 0 {
+		return c.HeadR
+	}
+	if i >= t-3 {
+		return c.HeadR * (0.44 + float64(t-i)*0.13)
+	}
+	return c.HeadR * (0.86 + math.Sin(float64(i)*0.55)*0.03)
+}
+
+func getSegMaxHp(c *Creature, i, t int) float64 {
+	if i < 3 {
+		return c.MaxHP
+	}
+	denom := math.Max(1, float64(t-1-3))
+	ratio := clamp(float64(i-3)/denom, 0, 1)
+	return math.Max(18, math.Round(c.MaxHP*(0.55-0.35*ratio)))
+}
+
+func initSegHp(c *Creature, sg *Segment, i, t int) {
+	m := getSegMaxHp(c, i, t)
+	sg.MaxHP = m
+	sg.HP = m
+	sg.LastDmg = -10
+	sg.Flash = 0
+}
+
+func syncCoreAndSegMaxHp(c *Creature, healDelta float64) {
+	t := len(c.Segments)
+	for i := range c.Segments {
+		sg := &c.Segments[i]
+		om := sg.MaxHP
+		if om <= 0 {
+			om = getSegMaxHp(c, i, t)
+		}
+		nm := getSegMaxHp(c, i, t)
+		sg.MaxHP = nm
+		if nm > om {
+			sg.HP = math.Min(nm, sg.HP+(nm-om)+healDelta)
+		} else {
+			sg.HP = math.Min(nm, sg.HP)
+		}
+	}
+}
+
+func getVision(c *Creature) float64 {
+	return 560.0 / Classes[c.ClassID].Zoom
+}
+
+func (s *GameServer) findSafeSpawn(minC, minE float64) (float64, float64) {
+	for i := 0; i < 35; i++ {
+		a := rand.Float64() * math.Pi * 2
+		r := randRange(minC, ArenaRadius-420)
+		x, y := math.Cos(a)*r, math.Sin(a)*r
+		ok := true
+		for _, k := range s.creatures {
+			if !k.Dead && distSq(x, y, k.X, k.Y) <= minE*minE {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return x, y
+		}
+	}
+	return randRange(-600, 600), randRange(-600, 600)
+}
+
+func (s *GameServer) createCreature(name, color string, cl *Client) *Creature {
+	isPlayer := cl != nil
+	minC, minE := 380.0, 380.0
+	if isPlayer {
+		minC, minE = 200, 460
+	}
+	x, y := s.findSafeSpawn(minC, minE)
+	ang := rand.Float64() * math.Pi * 2
+	branches := []string{"twin_drill", "sniper_worm", "machine_worm"}
+	c := &Creature{
+		ID: s.nextID, Name: name, SpawnTime: s.worldTime, IsBot: !isPlayer, Client: cl,
+		Color: color, Outline: shadeHex(color, -38), Highlight: shadeHex(color, 28),
+		ClassID: "digger", X: x, Y: y, Angle: ang, TargetAngle: ang, DrillSpin: 10,
+		Level: 1, XPNeeded: xpForNextLevel(1), Mass: 100, PeakMass: 100,
+		LastDmg: -10, Invuln: 2.6, HeadR: 20, TurretAngle: ang, Reload: 0.4,
+		MinX: x, MaxX: x, MinY: y, MaxY: y,
+		AIBranch: branches[randInt(0, 2)], AITx: x, AITy: y,
+	}
+	s.nextID++
+	c.MaxHP = getMaxHp(c)
+	c.HP = c.MaxHP
+	c.HeadR = getHeadR(c)
+	n := getTargetSegs(c)
+	c.Segments = make([]Segment, n)
+	for i := 0; i < n; i++ {
+		sg := Segment{
+			X: c.X - math.Cos(ang)*float64(i)*c.HeadR,
+			Y: c.Y - math.Sin(ang)*float64(i)*c.HeadR,
+			R: getSegR(c, i, n), Angle: ang, TurretAngle: ang, Reload: randRange(0.2, 0.8),
+		}
+		initSegHp(c, &sg, i, n)
+		c.Segments[i] = sg
+	}
+	s.terrain.Carve(c.X, c.Y, c.HeadR*2.4)
+	s.creatures = append(s.creatures, c)
+	return c
+}
+
+func (s *GameServer) spawnVein(ft string) {
+	if len(s.oreVeins) >= MaxVeins {
+		return
+	}
+	typ := ft
+	if typ == "" {
+		roll := rand.Float64()
+		switch {
+		case roll < 0.36:
+			typ = "amber"
+		case roll < 0.64:
+			typ = "crystal"
+		case roll < 0.82:
+			typ = "amethyst"
+		case roll < 0.955:
+			typ = "gold"
+		default:
+			typ = "royal"
+		}
+	}
+	def := VeinTypes[typ]
+	var x, y float64
+	minR := 180.0
+	if typ == "royal" {
+		minR = 750
+	} else if typ == "gold" {
+		minR = 400
+	}
+	for i := 0; i < 16; i++ {
+		a := rand.Float64() * math.Pi * 2
+		r := randRange(minR, ArenaRadius-180)
+		x, y = math.Cos(a)*r, math.Sin(a)*r
+		ok := true
+		for _, v := range s.oreVeins {
+			minD := def.R + v.R + 60
+			if distSq(x, y, v.X, v.Y) <= minD*minD {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			break
+		}
+	}
+	maxHp := def.HP * 5.0
+	v := &OreVein{
+		ID: s.nextID, Type: typ, Def: def, X: x, Y: y, R: def.R,
+		HP: maxHp, MaxHP: maxHp, HasAura: rand.Float64() < 0.005,
+		IsRainbow: rand.Float64() < 0.1, XPMult: 10,
+		Angle: rand.Float64() * 6.28, Spin: randRange(-0.12, 0.12),
+		PO: rand.Float64() * 6.28, RainbowPhase: rand.Float64() * 360,
+	}
+	s.nextID++
+	s.oreVeins = append(s.oreVeins, v)
+}
+
+func (s *GameServer) spawnOrb(x, y, val float64, color string, r float64, noOwner int, noTimer float64) {
+	if len(s.orbs) >= MaxOrbs {
+		s.orbs = s.orbs[1:]
+	}
+	scaledVal := val * OrbValScale
+	a := rand.Float64() * 6.28
+	sp := randRange(12, 55)
+	if r <= 0 {
+		r = clamp(4.2+math.Sqrt(scaledVal)*0.72, 4, 14)
+	}
+	s.orbs = append(s.orbs, &Orb{
+		X: x, Y: y, VX: math.Cos(a) * sp, VY: math.Sin(a) * sp,
+		Value: scaledVal, XP: math.Round(scaledVal * 0.92), Color: color,
+		R: r, Pulse: rand.Float64() * 6.28, Life: 65, NoOwner: noOwner, NoTimer: noTimer,
+	})
+}
+
+func (s *GameServer) grantXP(c *Creature, xpAmt, massAmt float64) {
+	if c.Dead {
+		return
+	}
+	if massAmt > 0 {
+		c.Mass += massAmt
+		if c.Mass > c.PeakMass {
+			c.PeakMass = c.Mass
+		}
+	}
+	c.XP += xpAmt
+	lv := false
+	for c.XP >= c.XPNeeded && c.Level < 45 {
+		c.XP -= c.XPNeeded
+		c.Level++
+		c.XPNeeded = xpForNextLevel(c.Level)
+		if c.Level <= 36 {
+			c.SkillPoints++
+		}
+		lv = true
+	}
+	if lv {
+		om := c.MaxHP
+		c.MaxHP = getMaxHp(c)
+		c.HP = math.Min(c.MaxHP, c.HP+(c.MaxHP-om)+18)
+		c.HeadR = getHeadR(c)
+		syncCoreAndSegMaxHp(c, 18)
+	}
+}
+
+func (s *GameServer) upgradeStat(c *Creature, key string) bool {
+	if c == nil || c.Dead || c.SkillPoints <= 0 {
+		return false
+	}
+	if !c.Stats.Inc(key) {
+		return false
+	}
+	c.SkillPoints--
+	if key == "hp" {
+		om := c.MaxHP
+		c.MaxHP = getMaxHp(c)
+		c.HP = math.Min(c.MaxHP, c.HP+(c.MaxHP-om)+25)
+		syncCoreAndSegMaxHp(c, 25)
+	}
+	return true
+}
+
+func (s *GameServer) evolve(c *Creature, nid string) {
+	if c == nil || c.Dead {
+		return
+	}
+	_, ok := Classes[nid]
+	if !ok {
+		return
+	}
+	allowed := false
+	for _, e := range Classes[c.ClassID].EvolvesTo {
+		if e == nid {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return
+	}
+	c.ClassID = nid
+	c.MaxHP = getMaxHp(c)
+	c.HP = c.MaxHP
+	c.HeadR = getHeadR(c)
+	syncCoreAndSegMaxHp(c, c.MaxHP)
+	for i := range c.Segments {
+		c.Segments[i].HP = c.Segments[i].MaxHP
+	}
+}
+
+func (s *GameServer) killCreature(v, killer *Creature) {
+	if v.Dead {
+		return
+	}
+	v.Dead = true
+	drop := math.Max(80, v.Mass*0.72)
+	n := clampInt(int(math.Floor(float64(len(v.Segments))*1.4)), 10, 45)
+	vp := drop / float64(n)
+	for i := 0; i < n; i++ {
+		idx := clampInt(int(math.Floor(float64(i)/float64(n)*float64(len(v.Segments)))), 0, len(v.Segments)-1)
+		sg := v.Segments[idx]
+		col := v.Highlight
+		if i%3 == 0 {
+			col = "#ffe066"
+		}
+		s.spawnOrb(sg.X+randRange(-16, 16), sg.Y+randRange(-16, 16), vp, col, clamp(6.5+math.Sqrt(vp)*0.7, 6.5, 14.5), 0, 0)
+	}
+	if killer != nil && killer.ID != v.ID && !killer.Dead {
+		killer.Kills++
+		s.grantXP(killer, 60+float64(v.Level)*28, 40)
+	}
+	if v.Client != nil {
+		killerName := "Погиб в глубинах"
+		if killer != nil {
+			killerName = fmt.Sprintf("%s (%s)", killer.Name, Classes[killer.ClassID].Name)
+		}
+		msg, _ := json.Marshal(map[string]any{
+			"type":       "dead",
+			"killerName": killerName,
+			"peakMass":   math.Floor(v.PeakMass),
+			"level":      v.Level,
+			"kills":      v.Kills,
+			"duration":   s.worldTime - v.SpawnTime,
+		})
+		v.Client.trySend(msg)
+		v.Client.CreatureID = 0
+	} else {
+		s.botRespawns = append(s.botRespawns, randRange(2.8, 5))
+	}
+}
+
+func (s *GameServer) severTail(v *Creature, segIdx int, att *Creature) {
+	if v.Dead || segIdx < 3 || segIdx >= len(v.Segments) {
+		return
+	}
+	severed := append([]Segment(nil), v.Segments[segIdx:]...)
+	totalBefore := len(v.Segments)
+	v.Segments = v.Segments[:segIdx]
+	massPerSeg := math.Max(18, (v.Mass-100)/math.Max(1, float64(totalBefore-MinSegments)))
+	v.Mass = math.Max(100, v.Mass-float64(len(severed))*massPerSeg*0.92)
+	for k, sg := range severed {
+		orbVal := clamp(massPerSeg*0.65, 12, 48)
+		col := v.Highlight
+		if k%2 == 0 {
+			col = "#ffe066"
+		}
+		s.spawnOrb(sg.X+randRange(-12, 12), sg.Y+randRange(-12, 12), orbVal, col, clamp(6+math.Sqrt(orbVal)*0.65, 6, 13), 0, 0)
+	}
+	if att != nil && !att.Dead && att.ID != v.ID {
+		s.grantXP(att, float64(15+len(severed)*14), 0)
+	}
+	syncCoreAndSegMaxHp(v, 0)
+}
+
+func (s *GameServer) applyDmg(v *Creature, amt float64, att *Creature, segIdx int) {
+	if v.Dead || v.Invuln > 0 {
+		return
+	}
+	dmg := amt * Classes[v.ClassID].ArmorMult
+	idx := clampInt(segIdx, 0, len(v.Segments)-1)
+	sg := &v.Segments[idx]
+	if idx < 3 {
+		v.HP -= dmg
+		v.LastDmg = s.worldTime
+		sg.HP = math.Max(0, sg.HP-dmg)
+		sg.LastDmg = s.worldTime
+		sg.Flash = 0.14
+		if v.HP <= 0 || sg.HP <= 0 {
+			s.killCreature(v, att)
+		}
+	} else {
+		sg.HP -= dmg
+		sg.LastDmg = s.worldTime
+		sg.Flash = 0.14
+		if sg.HP <= 0 {
+			s.severTail(v, idx, att)
+		}
+	}
+}
+
+func (s *GameServer) fireBullet(owner *Creature, x, y, ang float64, kind string, ds float64) {
+	cls := Classes[owner.ClassID]
+	spread := 0.0
+	if cls.Spread > 0 {
+		spread = randRange(-cls.Spread, cls.Spread)
+	}
+	shotAng := ang + spread
+	sp := 400 * (1 + float64(owner.Stats.BulletSpeed)*0.13) * cls.BulletSpeedMult
+	dmg := (14 + float64(owner.Stats.Damage)*6.5) * cls.DamageMult * ds
+	rad := cls.BulletRadius
+	if ds < 0.85 {
+		rad *= 0.8
+	}
+	life := 1.12 * cls.RangeMult
+	pierce := cls.BulletPierce
+	col := owner.Color
+	isRail := false
+	switch kind {
+	case "sniper_turret":
+		sp *= 1.15
+		life *= 1.1
+		rad = 5.2
+	case "heavy_turret":
+		dmg *= 1.12
+		rad = 7.8
+	case "rail":
+		sp *= 1.25
+		dmg *= 1.3
+		pierce = 5
+		if owner.Client != nil {
+			col = "#72f0ff"
+		} else {
+			col = "#ff7373"
+		}
+		isRail = true
+	case "rail_turret":
+		sp *= 1.08
+		dmg *= 0.85
+		pierce = 2
+		if owner.Client != nil {
+			col = "#72f0ff"
+		} else {
+			col = "#ff7373"
+		}
+		isRail = true
+		rad = 5.4
+	case "heavy_twin":
+		dmg *= 1.15
+		rad = 9.2
+	case "machine", "gatling":
+		sp *= randRange(0.96, 1.06)
+	case "machine_turret", "gatling_turret":
+		rad = 4.4
+		dmg *= 0.9
+	}
+	out := "#4a0b0b"
+	if owner.Client != nil {
+		out = "#0b2454"
+	}
+	if len(s.bullets) > MaxBullets {
+		s.bullets = s.bullets[1:]
+	}
+	var hits map[int]bool
+	if pierce > 1 {
+		hits = make(map[int]bool)
+	}
+	s.bullets = append(s.bullets, &Bullet{
+		OwnerID: owner.ID, X: x, Y: y, VX: math.Cos(shotAng) * sp, VY: math.Sin(shotAng) * sp,
+		Damage: dmg, Radius: rad, Life: life, Pierce: pierce, HitIDs: hits,
+		Color: col, Outline: out, IsRail: isRail,
+	})
+}
+
+func (s *GameServer) findTarget(owner *Creature, ox, oy, rng float64) (float64, float64, bool) {
+	r2 := rng * rng
+	bestScore := math.Inf(1)
+	bx, by, found := 0.0, 0.0, false
+	for _, o := range s.creatures {
+		if o.Dead || o.ID == owner.ID {
+			continue
+		}
+		dx := math.Max(o.MinX-ox, math.Max(0, ox-o.MaxX))
+		dy := math.Max(o.MinY-oy, math.Max(0, oy-o.MaxY))
+		if dx*dx+dy*dy > r2 {
+			continue
+		}
+		tx, ty, bd := o.X, o.Y, distSq(ox, oy, o.X, o.Y)
+		for i := 2; i < len(o.Segments); i += 2 {
+			d := distSq(ox, oy, o.Segments[i].X, o.Segments[i].Y)
+			if d < bd {
+				bd = d
+				tx = o.Segments[i].X
+				ty = o.Segments[i].Y
+			}
+		}
+		if bd <= r2 {
+			sc := math.Sqrt(bd) * 0.52
+			if sc < bestScore {
+				bestScore = sc
+				bx, by, found = tx, ty, true
+			}
+		}
+	}
+	for _, v := range s.oreVeins {
+		d2 := distSq(ox, oy, v.X, v.Y)
+		if d2 <= r2 {
+			mult := 1.0
+			if v.Type == "royal" {
+				mult = 0.72
+			} else if v.Type == "gold" {
+				mult = 0.8
+			}
+			sc := math.Sqrt(d2) * mult
+			if sc < bestScore {
+				bestScore = sc
+				bx, by, found = v.X, v.Y, true
+			}
+		}
+	}
+	return bx, by, found
+}
+
+func (s *GameServer) damageVein(idx int, amt float64, att *Creature) {
+	v := s.oreVeins[idx]
+	v.HP -= amt
+	v.Flash = 1
+	if v.HP > 0 {
+		return
+	}
+	s.oreVeins = append(s.oreVeins[:idx], s.oreVeins[idx+1:]...)
+	s.terrain.Carve(v.X, v.Y, v.R*1.45)
+	mult := v.XPMult
+	if mult <= 0 {
+		mult = 1
+	}
+	totalXp := v.Def.XP * mult
+	totalMass := v.Def.Mass * mult
+	if att != nil && !att.Dead {
+		s.grantXP(att, totalXp*0.65, totalMass*0.35)
+	}
+	n := 3
+	switch v.Type {
+	case "royal":
+		n = 9
+	case "gold":
+		n = 6
+	case "amethyst":
+		n = 4
+	}
+	ov := (totalMass * 0.68) / float64(n)
+	for k := 0; k < n; k++ {
+		oc := v.Def.Color
+		if v.IsRainbow {
+			oc = rainbowColor(s.worldTime*180+float64(k)*45+v.RainbowPhase, 95, 58)
+		}
+		s.spawnOrb(v.X+randRange(-14, 14), v.Y+randRange(-14, 14), ov, oc, clamp(5.5+ov*0.14, 5.5, 11), 0, 0)
+	}
+	s.spawnVein("")
+}
+
+func (s *GameServer) updateBotAI(c *Creature, dt float64) {
+	if c.Level >= 10 && c.ClassID == "digger" {
+		s.evolve(c, c.AIBranch)
+	} else if c.Level >= 20 && Classes[c.ClassID].Tier == 1 && len(Classes[c.ClassID].EvolvesTo) > 0 {
+		s.evolve(c, Classes[c.ClassID].EvolvesTo[0])
+	}
+	if c.SkillPoints > 0 {
+		pref := []string{"reload", "damage", "bulletSpeed", "speed", "drill", "hp"}
+		if c.AIBranch == "twin_drill" {
+			pref = []string{"drill", "hp", "speed", "damage", "reload", "bulletSpeed"}
+		} else if c.AIBranch == "sniper_worm" {
+			pref = []string{"damage", "reload", "bulletSpeed", "drill", "speed", "hp"}
+		}
+		for _, k := range pref {
+			if s.upgradeStat(c, k) {
+				break
+			}
+		}
+	}
+	c.AITimer -= dt
+	dc := math.Hypot(c.X, c.Y)
+	if dc > ArenaRadius-280 {
+		c.TargetAngle = math.Atan2(-c.Y, -c.X)
+		c.AIBoost = c.Mass > 160 && dc > ArenaRadius-160
+		return
+	}
+	if c.AITimer <= 0 {
+		c.AITimer = randRange(0.28, 0.58)
+		c.AIBoost = false
+		var threat, prey *Creature
+		td, pd := math.Inf(1), math.Inf(1)
+		for _, o := range s.creatures {
+			if o.Dead || o.ID == c.ID {
+				continue
+			}
+			d := dist(c.X, c.Y, o.X, o.Y)
+			if d < 620 {
+				if o.Mass > c.Mass*1.15 {
+					if d < td {
+						td = d
+						threat = o
+					}
+				} else if o.HP/o.MaxHP < 0.45 || c.Mass > o.Mass*1.25 {
+					if d < pd {
+						pd = d
+						prey = o
+					}
+				}
+			}
+		}
+		if c.HP/c.MaxHP < 0.36 && threat != nil {
+			a := math.Atan2(c.Y-threat.Y, c.X-threat.X)
+			c.AITx = c.X + math.Cos(a)*500
+			c.AITy = c.Y + math.Sin(a)*500
+			c.AIBoost = c.Mass > 140
+		} else if prey != nil && pd < 480 {
+			c.AITx = prey.X + math.Cos(prey.Angle)*60
+			c.AITy = prey.Y + math.Sin(prey.Angle)*60
+			c.AIBoost = pd < 290 && c.Mass > 170
+		} else {
+			bs, bx, by, ok := -1.0, c.X, c.Y, false
+			for _, o := range s.orbs {
+				d := dist(c.X, c.Y, o.X, o.Y)
+				if d < 360 {
+					sc := (o.Value * 4.2) / (d + 40)
+					if sc > bs {
+						bs, bx, by, ok = sc, o.X, o.Y, true
+					}
+				}
+			}
+			for _, v := range s.oreVeins {
+				d := dist(c.X, c.Y, v.X, v.Y)
+				if d < 1050 {
+					sc := (v.Def.XP * 1.45) / (d + 130)
+					if sc > bs {
+						bs, bx, by, ok = sc, v.X, v.Y, true
+					}
+				}
+			}
+			if ok {
+				c.AITx, c.AITy = bx, by
+				c.AIBoost = c.Mass > 220 && dist(c.X, c.Y, bx, by) > 190 && rand.Float64() < 0.3
+			} else {
+				wa := c.Angle + randRange(-1, 1)
+				c.AITx = clamp(c.X+math.Cos(wa)*420, -ArenaRadius+400, ArenaRadius-400)
+				c.AITy = clamp(c.Y+math.Sin(wa)*420, -ArenaRadius+400, ArenaRadius-400)
+			}
+		}
+	}
+	c.TargetAngle = math.Atan2(c.AITy-c.Y, c.AITx-c.X)
+}
+
+func (s *GameServer) findCreatureByID(id int) *Creature {
+	for _, c := range s.creatures {
+		if c.ID == id {
+			return c
+		}
+	}
+	return nil
+}
+
+func (s *GameServer) step(dt float64) {
+	s.worldTime += dt
+	s.terrain.UpdateRegen(dt, s.creatures)
+
+	for i := len(s.botRespawns) - 1; i >= 0; i-- {
+		s.botRespawns[i] -= dt
+		if s.botRespawns[i] <= 0 {
+			s.botRespawns = append(s.botRespawns[:i], s.botRespawns[i+1:]...)
+			used := make(map[string]bool)
+			for _, k := range s.creatures {
+				used[k.Name] = true
+			}
+			var pool []string
+			for _, n := range BotNames {
+				bn := "[bot] " + n
+				if !used[bn] {
+					pool = append(pool, bn)
+				}
+			}
+			bname := ""
+			if len(pool) > 0 {
+				bname = pool[rand.Intn(len(pool))]
+			} else {
+				bname = fmt.Sprintf("[bot] %s%d", BotNames[rand.Intn(len(BotNames))], randInt(10, 99))
+			}
+			b := s.createCreature(bname, EnemyColor, nil)
+			bx := float64(randInt(0, 600))
+			if bx > 0 {
+				s.grantXP(b, bx, math.Round(bx*0.45))
+			}
+		}
+	}
+	if len(s.oreVeins) < MaxVeins && rand.Float64() < dt*8 {
+		s.spawnVein("")
+	}
+
+	alive := s.creatures[:0]
+	for _, c := range s.creatures {
+		if c.Dead {
+			continue
+		}
+		alive = append(alive, c)
+		cls := Classes[c.ClassID]
+		if c.Invuln > 0 {
+			c.Invuln -= dt
+		}
+		if c.Flash > 0 {
+			c.Flash -= dt
+		}
+		if c.Recoil > 0 {
+			c.Recoil = math.Max(0, c.Recoil-dt*28)
+		}
+		if s.worldTime-c.LastDmg > 3 && c.HP < c.MaxHP {
+			c.HP = math.Min(c.MaxHP, c.HP+(5.5+float64(c.Stats.HP)*2.4+float64(c.Level)*0.35)*dt)
+		}
+
+		isPlayerActive := c.Client != nil
+		if isPlayerActive {
+			if c.Input.MoveActive {
+				c.TargetAngle = c.Input.MoveAngle
+			} else {
+				c.TargetAngle = c.Angle
+			}
+			c.Boosting = c.Input.Space && c.Mass > 115
+		} else {
+			s.updateBotAI(c, dt)
+			c.Boosting = c.AIBoost && c.Mass > 125
+		}
+
+		turnRate := 4.8
+		if c.Boosting {
+			turnRate = 5.6
+		}
+		c.Angle = lerpAngle(c.Angle, c.TargetAngle, math.Min(1, dt*turnRate))
+		c.HeadR = getHeadR(c)
+		dReach := c.HeadR * 1.15
+		dxT := c.X + math.Cos(c.Angle)*dReach
+		dyT := c.Y + math.Sin(c.Angle)*dReach
+		tR := c.HeadR * cls.DrillWidthMult
+		hard := s.terrain.SampleHardness(dxT, dyT, tR)
+		slow := 1.0
+		if hard > 0 && !cls.IgnoreTerrainSlow {
+			boostBonus := 0.0
+			if c.Boosting {
+				boostBonus = 0.25
+			}
+			slow = clamp(1/(1+hard*0.72/(1+float64(c.Stats.Drill)*0.14+boostBonus)), 0.34, 1)
+		}
+		sp := (205 + float64(c.Stats.Speed)*17) * slow
+		if c.Boosting {
+			sp *= 1.56
+		}
+		c.X += math.Cos(c.Angle) * sp * dt
+		c.Y += math.Sin(c.Angle) * sp * dt
+
+		dc := math.Hypot(c.X, c.Y)
+		maxD := ArenaRadius - c.HeadR - 6
+		if dc > maxD {
+			c.X = c.X / dc * maxD
+			c.Y = c.Y / dc * maxD
+		}
+
+		if c.Boosting {
+			dr := math.Max(11, 18-float64(c.Stats.Speed)*0.7) * dt
+			c.Mass = math.Max(100, c.Mass-dr)
+			c.BoostAccum += dr
+			if c.BoostAccum >= 11 {
+				c.BoostAccum -= 11
+				tl := c.Segments[len(c.Segments)-1]
+				s.spawnOrb(tl.X+randRange(-5, 5), tl.Y+randRange(-5, 5), 7.5, c.Highlight, 5.2, c.ID, 0.9)
+			}
+		}
+		spinTarget := 10.0
+		if c.Boosting {
+			spinTarget = 28
+		} else if hard > 0 {
+			spinTarget = 22
+		}
+		c.DrillSpin = lerp(c.DrillSpin, spinTarget, math.Min(1, dt*8))
+		c.DrillPhase += c.DrillSpin * dt
+
+		res := s.terrain.Carve(dxT, dyT, tR)
+		rb := s.terrain.Carve(c.X, c.Y, c.HeadR*1.04)
+		dug := res.Count + rb.Count
+		if cls.DrillType == "twin" || cls.DrillType == "triple" || cls.DrillType == "triple_narrow" {
+			soMult, rsMult := 0.65, 0.72
+			if cls.DrillType == "triple" {
+				soMult, rsMult = 0.95, 0.85
+			} else if cls.DrillType == "triple_narrow" {
+				soMult, rsMult = 0.62, 0.55
+			}
+			so := c.HeadR * soMult
+			px, py := -math.Sin(c.Angle)*so, math.Cos(c.Angle)*so
+			rs := c.HeadR * rsMult
+			dug += s.terrain.Carve(dxT+px, dyT+py, rs).Count + s.terrain.Carve(dxT-px, dyT-py, rs).Count
+		}
+		if dug > 0 {
+			c.Dug += dug
+			xpMult, massMult := 2.1, 0.85
+			if res.MaxType == 3 {
+				xpMult, massMult = 6.5, 2.4
+			} else if res.MaxType == 2 {
+				xpMult, massMult = 4.2, 1.5
+			}
+			s.grantXP(c, float64(dug)*xpMult, float64(dug)*massMult)
+		}
+
+		tSegs := getTargetSegs(c)
+		for len(c.Segments) < tSegs {
+			tl := c.Segments[len(c.Segments)-1]
+			ni := len(c.Segments)
+			nsg := Segment{X: tl.X, Y: tl.Y, R: getSegR(c, ni, tSegs), Angle: tl.Angle, TurretAngle: tl.Angle, Reload: randRange(0.2, 0.8)}
+			initSegHp(c, &nsg, ni, tSegs)
+			c.Segments = append(c.Segments, nsg)
+		}
+		if len(c.Segments) > tSegs && len(c.Segments) > MinSegments {
+			c.Segments = c.Segments[:tSegs]
+		}
+
+		c.Segments[0].X, c.Segments[0].Y, c.Segments[0].R, c.Segments[0].Angle = c.X, c.Y, c.HeadR, c.Angle
+		if c.Segments[0].Flash > 0 {
+			c.Segments[0].Flash = math.Max(0, c.Segments[0].Flash-dt)
+		}
+		mnX, mxX := c.X-c.HeadR, c.X+c.HeadR
+		mnY, mxY := c.Y-c.HeadR, c.Y+c.HeadR
+		tot := len(c.Segments)
+		const maxBend = 0.42
+		for idx := 1; idx < tot; idx++ {
+			pr := &c.Segments[idx-1]
+			sg := &c.Segments[idx]
+			sg.R = getSegR(c, idx, tot)
+			sd := (pr.R + sg.R) * 0.57
+			d := math.Hypot(sg.X-pr.X, sg.Y-pr.Y)
+			dir := pr.Angle
+			if d > 0.001 {
+				dir = math.Atan2(pr.Y-sg.Y, pr.X-sg.X)
+			}
+			diff := angleDiff(pr.Angle, dir)
+			if diff > maxBend {
+				dir = pr.Angle + maxBend
+			} else if diff < -maxBend {
+				dir = pr.Angle - maxBend
+			}
+			sg.Angle = dir
+			sg.X = pr.X - math.Cos(dir)*sd
+			sg.Y = pr.Y - math.Sin(dir)*sd
+			if sg.Recoil > 0 {
+				sg.Recoil = math.Max(0, sg.Recoil-dt*24)
+			}
+			if sg.Flash > 0 {
+				sg.Flash = math.Max(0, sg.Flash-dt)
+			}
+			if s.worldTime-sg.LastDmg > 3 && sg.HP < sg.MaxHP {
+				sg.HP = math.Min(sg.MaxHP, sg.HP+(4.5+float64(c.Stats.HP)*1.8+float64(c.Level)*0.25)*dt)
+			}
+			if sg.X-sg.R < mnX {
+				mnX = sg.X - sg.R
+			}
+			if sg.X+sg.R > mxX {
+				mxX = sg.X + sg.R
+			}
+			if sg.Y-sg.R < mnY {
+				mnY = sg.Y - sg.R
+			}
+			if sg.Y+sg.R > mxY {
+				mxY = sg.Y + sg.R
+			}
+		}
+		c.MinX, c.MaxX, c.MinY, c.MaxY = mnX, mxX, mnY, mxY
+
+		vis := getVision(c) * 0.85
+		rlB := math.Max(0.18, 0.58*math.Pow(0.87, float64(c.Stats.Reload))) * cls.ReloadMult
+		c.Reload -= dt
+		firing := isPlayerActive && (c.Input.LMB || c.Input.AutoFire)
+		tx, ty, hasTarget := 0.0, 0.0, false
+		if !isPlayerActive {
+			tx, ty, hasTarget = s.findTarget(c, c.X, c.Y, vis)
+		}
+		headAim := c.Angle
+		aimSpeed := 12.0
+		if isPlayerActive {
+			headAim = math.Atan2(c.Input.WY-c.Y, c.Input.WX-c.X)
+			aimSpeed = 18
+		} else if hasTarget {
+			headAim = math.Atan2(ty-c.Y, tx-c.X)
+		}
+		c.TurretAngle = lerpAngle(c.TurretAngle, headAim, math.Min(1, dt*aimSpeed))
+		if ((isPlayerActive && firing) || (!isPlayerActive && hasTarget)) && c.Reload <= 0 {
+			c.Reload = rlB
+			c.Recoil = 5
+			if cls.HeadWeapon == "rail" || cls.HeadWeapon == "heavy_twin" {
+				c.Recoil = 8
+			} else if cls.HeadWeapon == "gatling" || cls.HeadWeapon == "machine" {
+				c.Recoil = 3.5
+			}
+			ba := c.TurretAngle
+			md := c.HeadR + 12
+			if cls.HeadWeapon == "sniper" || cls.HeadWeapon == "rail" {
+				md = c.HeadR + 22
+			}
+			if cls.HeadWeapon == "twin" || cls.HeadWeapon == "heavy_twin" {
+				c.TwinAlt ^= 1
+				side := 7.0
+				if cls.HeadWeapon == "heavy_twin" {
+					side = 9
+				}
+				if c.TwinAlt == 0 {
+					side = -side
+				}
+				px, py := -math.Sin(ba)*side, math.Cos(ba)*side
+				s.fireBullet(c, c.X+math.Cos(ba)*md+px, c.Y+math.Sin(ba)*md+py, ba, cls.HeadWeapon, 1)
+				if cls.HeadWeapon == "heavy_twin" {
+					s.fireBullet(c, c.X+math.Cos(ba)*md-px, c.Y+math.Sin(ba)*md-py, ba, cls.HeadWeapon, 0.92)
+					c.Reload = rlB * 1.32
+				} else {
+					c.Reload = rlB * 0.65
+				}
+			} else if cls.HeadWeapon == "gatling" {
+				c.GatlingAlt = (c.GatlingAlt + 1) % 3
+				off := float64(c.GatlingAlt-1) * c.HeadR * 0.28
+				px, py := -math.Sin(ba)*off, math.Cos(ba)*off
+				s.fireBullet(c, c.X+math.Cos(ba)*(md+2)+px, c.Y+math.Sin(ba)*(md+2)+py, ba, cls.HeadWeapon, 1)
+			} else {
+				s.fireBullet(c, c.X+math.Cos(ba)*md, c.Y+math.Sin(ba)*md, ba, cls.HeadWeapon, 1)
+			}
+		}
+
+		for idx := cls.TurretInterval; idx < tot; idx += cls.TurretInterval {
+			sg := &c.Segments[idx]
+			sg.Reload -= dt
+			sMult := 1.48
+			if cls.SegmentWeapon == "gatling_turret" {
+				sMult = 2.2
+			} else if cls.SegmentWeapon == "machine_turret" {
+				sMult = 1.85
+			}
+			rec := 4.0
+			if cls.SegmentWeapon == "gatling_turret" || cls.SegmentWeapon == "machine_turret" {
+				rec = 2.5
+			}
+			if isPlayerActive {
+				sg.TurretAngle = lerpAngle(sg.TurretAngle, math.Atan2(c.Input.WY-sg.Y, c.Input.WX-sg.X), math.Min(1, dt*18))
+				if firing && sg.Reload <= 0 {
+					sg.Reload = rlB * sMult
+					sg.Recoil = rec
+					if cls.SegmentWeapon == "gatling_turret" {
+						sg.Alt ^= 1
+						side := sg.R * 0.24
+						if sg.Alt == 0 {
+							side = -side
+						}
+						px, py := -math.Sin(sg.TurretAngle)*side, math.Cos(sg.TurretAngle)*side
+						s.fireBullet(c, sg.X+math.Cos(sg.TurretAngle)*(sg.R*0.9+6)+px, sg.Y+math.Sin(sg.TurretAngle)*(sg.R*0.9+6)+py, sg.TurretAngle, cls.SegmentWeapon, 0.58)
+					} else {
+						s.fireBullet(c, sg.X+math.Cos(sg.TurretAngle)*(sg.R*0.9+6), sg.Y+math.Sin(sg.TurretAngle)*(sg.R*0.9+6), sg.TurretAngle, cls.SegmentWeapon, 0.62)
+					}
+				}
+			} else {
+				sr := 360 * cls.RangeMult
+				if cls.SegmentWeapon == "sniper_turret" || cls.SegmentWeapon == "rail_turret" {
+					sr = vis * 0.85
+				}
+				stx, sty, ok := s.findTarget(c, sg.X, sg.Y, sr)
+				if ok {
+					sg.TurretAngle = lerpAngle(sg.TurretAngle, math.Atan2(sty-sg.Y, stx-sg.X), math.Min(1, dt*12))
+					if sg.Reload <= 0 {
+						sg.Reload = rlB * sMult
+						sg.Recoil = rec
+						s.fireBullet(c, sg.X+math.Cos(sg.TurretAngle)*(sg.R*0.9+6), sg.Y+math.Sin(sg.TurretAngle)*(sg.R*0.9+6), sg.TurretAngle, cls.SegmentWeapon, 0.62)
+					}
+				} else {
+					sg.TurretAngle = lerpAngle(sg.TurretAngle, sg.Angle, dt*4)
+				}
+			}
+		}
+
+		boostDps := 0.0
+		if c.Boosting {
+			boostDps = 35
+		}
+		dDps := (68 + float64(c.Stats.Drill)*26 + boostDps) * cls.DrillDamageMult
+		for vi := len(s.oreVeins) - 1; vi >= 0; vi-- {
+			v := s.oreVeins[vi]
+			mr := tR + v.R*0.9
+			if distSq(dxT, dyT, v.X, v.Y) < mr*mr {
+				s.damageVein(vi, dDps*dt, c)
+				ov := c.HeadR + v.R*0.78 - dist(c.X, c.Y, v.X, v.Y)
+				if ov > 0 {
+					dd := dist(c.X, c.Y, v.X, v.Y)
+					if dd == 0 {
+						dd = 1
+					}
+					c.X += (c.X - v.X) / dd * ov * 0.45
+					c.Y += (c.Y - v.Y) / dd * ov * 0.45
+				}
+			}
+		}
+	}
+	s.creatures = alive
+
+	// Creature collisions & drill combat
+	for i := 0; i < len(s.creatures); i++ {
+		a := s.creatures[i]
+		if a.Dead {
+			continue
+		}
+		ax := a.X + math.Cos(a.Angle)*a.HeadR*1.15
+		ay := a.Y + math.Sin(a.Angle)*a.HeadR*1.15
+		aBoost := 1.0
+		if a.Boosting {
+			aBoost = 1.25
+		}
+		aPow := (1 + float64(a.Stats.HP)*0.25 + float64(a.Stats.Drill)*0.35) * Classes[a.ClassID].DrillDamageMult * aBoost
+		for j := 0; j < len(s.creatures); j++ {
+			if i == j {
+				continue
+			}
+			b := s.creatures[j]
+			if b.Dead || a.MaxX < b.MinX || a.MinX > b.MaxX || a.MaxY < b.MinY || a.MinY > b.MaxY {
+				continue
+			}
+			bPow := 1 + float64(b.Stats.HP)*0.32 + float64(b.Stats.Drill)*0.22
+			for idx := 0; idx < len(b.Segments); idx++ {
+				sg := &b.Segments[idx]
+				hr := a.HeadR*0.92 + sg.R*0.85
+				if distSq(ax, ay, sg.X, sg.Y) < hr*hr {
+					bMult, aMult := 1.3, 0.82
+					if idx == 0 {
+						bMult, aMult = 1.15, 1.15
+					}
+					s.applyDmg(b, 48*aPow*dt*bMult, a, idx)
+					s.applyDmg(a, (36*bPow/math.Max(0.75, aPow*0.65))*dt*aMult, b, 0)
+					if aPow > bPow*1.12 && b.Mass > 110 && idx > 1 && rand.Float64() < dt*7 {
+						b.Mass = math.Max(100, b.Mass-16)
+						s.spawnOrb(sg.X+randRange(-12, 12), sg.Y+randRange(-12, 12), 11, b.Highlight, 6.2, 0, 0)
+					}
+					d := dist(a.X, a.Y, sg.X, sg.Y)
+					if d == 0 {
+						d = 1
+					}
+					nx, ny := (a.X-sg.X)/d, (a.Y-sg.Y)/d
+					ov := (a.HeadR + sg.R) - d
+					if ov > 0 {
+						if idx == 0 {
+							a.X += nx * ov * 0.5
+							a.Y += ny * ov * 0.5
+							b.X -= nx * ov * 0.5
+							b.Y -= ny * ov * 0.5
+							b.Segments[0].X, b.Segments[0].Y = b.X, b.Y
+						} else {
+							a.X += nx * ov * 0.85
+							a.Y += ny * ov * 0.85
+							sg.X -= nx * ov * 0.15
+							sg.Y -= ny * ov * 0.15
+						}
+						a.Segments[0].X, a.Segments[0].Y = a.X, a.Y
+					}
+					a.X += nx * 105 * dt
+					a.Y += ny * 105 * dt
+					if idx == 0 {
+						b.X -= nx * 105 * dt
+						b.Y -= ny * 105 * dt
+						b.Segments[0].X, b.Segments[0].Y = b.X, b.Y
+					}
+					a.Segments[0].X, a.Segments[0].Y = a.X, a.Y
+					break
+				}
+			}
+			if !a.Dead && !b.Dead {
+				for sa := 0; sa < len(a.Segments); sa++ {
+					sga := &a.Segments[sa]
+					for sb := 0; sb < len(b.Segments); sb++ {
+						sgb := &b.Segments[sb]
+						minD := sga.R + sgb.R
+						dx, dy := sga.X-sgb.X, sga.Y-sgb.Y
+						d2 := dx*dx + dy*dy
+						if d2 < minD*minD {
+							d := math.Sqrt(d2)
+							if d < 0.001 {
+								d = 0.001
+							}
+							ov := minD - d
+							nx, ny := dx/d, dy/d
+							wa, wb := 0.5, 0.5
+							if sa == 0 && sb != 0 {
+								wa, wb = 0.85, 0.15
+							} else if sa != 0 && sb == 0 {
+								wa, wb = 0.15, 0.85
+							}
+							if sa == 0 {
+								a.X += nx * ov * wa
+								a.Y += ny * ov * wa
+								sga.X, sga.Y = a.X, a.Y
+							} else {
+								sga.X += nx * ov * wa
+								sga.Y += ny * ov * wa
+							}
+							if sb == 0 {
+								b.X -= nx * ov * wb
+								b.Y -= ny * ov * wb
+								sgb.X, sgb.Y = b.X, b.Y
+							} else {
+								sgb.X -= nx * ov * wb
+								sgb.Y -= ny * ov * wb
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// Bullets
+	for i := len(s.bullets) - 1; i >= 0; i-- {
+		b := s.bullets[i]
+		b.X += b.VX * dt
+		b.Y += b.VY * dt
+		b.Life -= dt
+		if b.Life <= 0 || math.Hypot(b.X, b.Y) > ArenaRadius {
+			s.bullets = append(s.bullets[:i], s.bullets[i+1:]...)
+			continue
+		}
+		owner := s.findCreatureByID(b.OwnerID)
+		rem := false
+		for vi := len(s.oreVeins) - 1; vi >= 0; vi-- {
+			v := s.oreVeins[vi]
+			if b.HitIDs != nil && b.HitIDs[v.ID] {
+				continue
+			}
+			rr := b.Radius + v.R
+			if distSq(b.X, b.Y, v.X, v.Y) <= rr*rr {
+				s.damageVein(vi, b.Damage, owner)
+				if b.HitIDs != nil {
+					b.HitIDs[v.ID] = true
+				}
+				b.Pierce--
+				if b.Pierce <= 0 {
+					s.bullets = append(s.bullets[:i], s.bullets[i+1:]...)
+					rem = true
+					break
+				}
+			}
+		}
+		if rem {
+			continue
+		}
+		for _, c := range s.creatures {
+			if c.Dead || c.ID == b.OwnerID || (b.HitIDs != nil && b.HitIDs[c.ID]) {
+				continue
+			}
+			if b.X+b.Radius < c.MinX || b.X-b.Radius > c.MaxX || b.Y+b.Radius < c.MinY || b.Y-b.Radius > c.MaxY {
+				continue
+			}
+			for idx, sg := range c.Segments {
+				rr := b.Radius + sg.R
+				if distSq(b.X, b.Y, sg.X, sg.Y) <= rr*rr {
+					mult := 0.88
+					if idx == 0 {
+						mult = 1.15
+					}
+					s.applyDmg(c, b.Damage*mult, owner, idx)
+					if b.HitIDs != nil {
+						b.HitIDs[c.ID] = true
+					}
+					b.Pierce--
+					if b.Pierce <= 0 {
+						s.bullets = append(s.bullets[:i], s.bullets[i+1:]...)
+						rem = true
+					}
+					break
+				}
+			}
+			if rem {
+				break
+			}
+		}
+	}
+
+	for _, v := range s.oreVeins {
+		v.Angle += v.Spin * dt
+		if v.Flash > 0 {
+			v.Flash = math.Max(0, v.Flash-dt*5)
+		}
+	}
+
+	// Orbs
+	decay := math.Pow(0.08, dt)
+	for i := len(s.orbs) - 1; i >= 0; i-- {
+		o := s.orbs[i]
+		o.Life -= dt
+		if o.Life <= 0 {
+			s.orbs = append(s.orbs[:i], s.orbs[i+1:]...)
+			continue
+		}
+		if o.NoTimer > 0 {
+			o.NoTimer -= dt
+		}
+		o.VX *= decay
+		o.VY *= decay
+		o.X += o.VX * dt
+		o.Y += o.VY * dt
+		ate := false
+		for _, c := range s.creatures {
+			if c.Dead || (o.NoTimer > 0 && o.NoOwner == c.ID) {
+				continue
+			}
+			mr := c.HeadR + 70
+			d2 := distSq(o.X, o.Y, c.X, c.Y)
+			if d2 < mr*mr {
+				d := math.Sqrt(d2)
+				if d == 0 {
+					d = 1
+				}
+				p := (1-d/mr)*600 + 180
+				o.X += (c.X - o.X) / d * p * dt
+				o.Y += (c.Y - o.Y) / d * p * dt
+				if d < c.HeadR+o.R*0.65 {
+					s.grantXP(c, o.XP, o.Value)
+					ate = true
+					break
+				}
+			}
+		}
+		if ate {
+			s.orbs = append(s.orbs[:i], s.orbs[i+1:]...)
+		}
+	}
+}
+
+type lbEntry struct {
+	ID    int     `json:"id"`
+	Name  string  `json:"name"`
+	Color string  `json:"color"`
+	Mass  int     `json:"mass"`
+}
+
+func (s *GameServer) broadcast() {
+	if len(s.clients) == 0 {
+		s.terrain.CarveBatch = s.terrain.CarveBatch[:0]
+		return
+	}
+	var carveBytes []byte
+	if len(s.terrain.CarveBatch) > 0 {
+		carveBytes, _ = json.Marshal(map[string]any{
+			"type":  "carveBatch",
+			"items": s.terrain.CarveBatch,
+		})
+		s.terrain.CarveBatch = s.terrain.CarveBatch[:0]
+	}
+
+	// Build leaderboard top 5
+	sorted := make([]*Creature, 0, len(s.creatures))
+	for _, c := range s.creatures {
+		if !c.Dead {
+			sorted = append(sorted, c)
+		}
+	}
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Mass > sorted[j].Mass })
+	topN := 5
+	if len(sorted) < topN {
+		topN = len(sorted)
+	}
+	lb := make([]lbEntry, topN)
+	for i := 0; i < topN; i++ {
+		lb[i] = lbEntry{
+			ID: sorted[i].ID, Name: sorted[i].Name,
+			Color: sorted[i].Color, Mass: int(math.Round(sorted[i].Mass)),
+		}
+	}
+
+	for cl := range s.clients {
+		if len(carveBytes) > 0 {
+			cl.trySend(carveBytes)
+		}
+		vx, vy, zoom := 0.0, 0.0, 1.0
+		var self *Creature
+		if cl.CreatureID != 0 {
+			self = s.findCreatureByID(cl.CreatureID)
+		}
+		if self != nil && !self.Dead {
+			vx, vy = self.X, self.Y
+			zoom = Classes[self.ClassID].Zoom
+		} else if len(sorted) > 0 {
+			vx, vy = sorted[0].X, sorted[0].Y
+			zoom = Classes[sorted[0].ClassID].Zoom
+		}
+		vw := cl.ViewW
+		if vw < 600 {
+			vw = 1280
+		}
+		vh := cl.ViewH
+		if vh < 400 {
+			vh = 720
+		}
+		halfW := (vw/zoom)*0.55 + CullMargin
+		halfH := (vh/zoom)*0.55 + CullMargin
+		mnX, mxX := vx-halfW, vx+halfW
+		mnY, mxY := vy-halfH, vy+halfH
+
+		cs := make([]map[string]any, 0, len(s.creatures))
+		for _, c := range s.creatures {
+			if c.Dead {
+				continue
+			}
+			if c.ID != cl.CreatureID && (c.MaxX < mnX || c.MinX > mxX || c.MaxY < mnY || c.MinY > mxY) {
+				continue
+			}
+			segs := make([]map[string]any, len(c.Segments))
+			segHp := make([][3]int, len(c.Segments))
+			for i, sg := range c.Segments {
+				segs[i] = map[string]any{
+					"x":           int(math.Round(sg.X)),
+					"y":           int(math.Round(sg.Y)),
+					"r":           math.Round(sg.R*10) / 10,
+					"angle":       math.Round(sg.Angle*100) / 100,
+					"turretAngle": math.Round(sg.TurretAngle*100) / 100,
+					"recoil":      math.Round(sg.Recoil*10) / 10,
+				}
+				fl := 0
+				if sg.Flash > 0 {
+					fl = 1
+				}
+				segHp[i] = [3]int{int(math.Round(sg.HP)), int(math.Round(math.Max(1, sg.MaxHP))), fl}
+			}
+			cs = append(cs, map[string]any{
+				"id": c.ID, "name": c.Name, "color": c.Color, "outline": c.Outline, "highlight": c.Highlight,
+				"classId": c.ClassID, "x": int(math.Round(c.X)), "y": int(math.Round(c.Y)),
+				"angle": math.Round(c.Angle*100) / 100, "turretAngle": math.Round(c.TurretAngle*100) / 100,
+				"drillPhase": math.Round(c.DrillPhase*100) / 100, "headR": math.Round(c.HeadR*10) / 10,
+				"hp": int(math.Round(c.HP)), "maxHp": int(math.Round(c.MaxHP)), "level": c.Level,
+				"xp": int(math.Round(c.XP)), "xpNeeded": int(math.Round(c.XPNeeded)),
+				"mass": int(math.Round(c.Mass)), "peakMass": int(math.Round(c.PeakMass)),
+				"kills": c.Kills, "skillPoints": c.SkillPoints, "stats": c.Stats,
+				"boosting": c.Boosting, "flash": c.Flash > 0, "segments": segs, "segHp": segHp,
+			})
+		}
+
+		orbsOut := make([]map[string]any, 0, 64)
+		for _, o := range s.orbs {
+			if o.X < mnX || o.X > mxX || o.Y < mnY || o.Y > mxY {
+				continue
+			}
+			orbsOut = append(orbsOut, map[string]any{
+				"x": int(math.Round(o.X)), "y": int(math.Round(o.Y)),
+				"r": math.Round(o.R*10) / 10, "color": o.Color, "pulse": math.Round(o.Pulse*100) / 100,
+			})
+		}
+
+		bulletsOut := make([]map[string]any, 0, 32)
+		for _, b := range s.bullets {
+			if b.X < mnX || b.X > mxX || b.Y < mnY || b.Y > mxY {
+				continue
+			}
+			bulletsOut = append(bulletsOut, map[string]any{
+				"x": int(math.Round(b.X)), "y": int(math.Round(b.Y)),
+				"radius": math.Round(b.Radius*10) / 10, "color": b.Color, "outline": b.Outline,
+			})
+		}
+
+		veinsOut := make([]map[string]any, 0, 48)
+		for _, v := range s.oreVeins {
+			if v.X+v.R*2 < mnX || v.X-v.R*2 > mxX || v.Y+v.R*2 < mnY || v.Y-v.R*2 > mxY {
+				continue
+			}
+			veinsOut = append(veinsOut, map[string]any{
+				"id": v.ID, "type": v.Type, "x": int(math.Round(v.X)), "y": int(math.Round(v.Y)),
+				"r": v.R, "hp": int(math.Round(v.HP)), "maxHp": int(math.Round(v.MaxHP)),
+				"hasAura": v.HasAura, "isRainbow": v.IsRainbow, "angle": math.Round(v.Angle*100) / 100,
+				"flash": math.Round(v.Flash*100) / 100, "po": math.Round(v.PO*100) / 100, "rainbowPhase": int(v.RainbowPhase),
+			})
+		}
+
+		pkt, _ := json.Marshal(map[string]any{
+			"type": "state", "creatures": cs, "orbs": orbsOut, "bullets": bulletsOut,
+			"oreVeins": veinsOut, "lb": lb, "worldTime": math.Round(s.worldTime*100) / 100,
+			"players": len(s.clients),
+		})
+		cl.trySend(pkt)
+	}
+}
+
+var upgrader = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool { return true },
+}
+
+func main() {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "3000"
+	}
+
+	srv := NewGameServer()
+
+	// Physics & broadcast loops
+	go func() {
+		physTicker := time.NewTicker(time.Second / PhysicsHz)
+		bcastTicker := time.NewTicker(time.Second / BroadcastHz)
+		defer physTicker.Stop()
+		defer bcastTicker.Stop()
+		last := time.Now()
+		for {
+			select {
+			case now := <-physTicker.C:
+				dt := now.Sub(last).Seconds()
+				if dt > 0.05 {
+					dt = 0.05
+				}
+				last = now
+				srv.mu.Lock()
+				srv.step(dt)
+				srv.mu.Unlock()
+			case <-bcastTicker.C:
+				srv.mu.Lock()
+				srv.broadcast()
+				srv.mu.Unlock()
+			}
+		}
+	}()
+
+	http.HandleFunc("/info", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		srv.mu.Lock()
+		n := len(srv.clients)
+		srv.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"players":    n,
+			"maxPlayers": MaxPlayers,
+			"online":     true,
+		})
+	})
+
+	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+		srv.mu.Lock()
+		full := len(srv.clients) >= MaxPlayers
+		srv.mu.Unlock()
+		if full {
+			http.Error(w, "server full", http.StatusServiceUnavailable)
+			return
+		}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		cl := &Client{
+			Conn:  conn,
+			Send:  make(chan []byte, 32),
+			Name:  "Digger",
+			ViewW: 1280,
+			ViewH: 720,
+		}
+		srv.mu.Lock()
+		srv.clients[cl] = true
+		gridInts := make([]int, len(srv.terrain.Grid))
+		for i, v := range srv.terrain.Grid {
+			gridInts[i] = int(v)
+		}
+		initMsg, _ := json.Marshal(map[string]any{"type": "initMap", "grid": gridInts})
+		srv.mu.Unlock()
+		cl.trySend(initMsg)
+
+		// Writer goroutine
+		go func() {
+			defer cl.close()
+			for msg := range cl.Send {
+				if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+					return
+				}
+			}
+		}()
+
+		// Reader loop
+		defer func() {
+			srv.mu.Lock()
+			if cl.CreatureID != 0 {
+				if c := srv.findCreatureByID(cl.CreatureID); c != nil {
+					c.Dead = true
+				}
+			}
+			delete(srv.clients, cl)
+			srv.mu.Unlock()
+			cl.close()
+		}()
+
+		for {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			var msg map[string]any
+			if err := json.Unmarshal(raw, &msg); err != nil {
+				continue
+			}
+			typ, _ := msg["type"].(string)
+			switch typ {
+			case "ping":
+				pong, _ := json.Marshal(map[string]any{"type": "pong", "t": msg["t"]})
+				cl.trySend(pong)
+			case "join":
+				name, _ := msg["name"].(string)
+				if name == "" {
+					name = "Digger"
+				}
+				if len([]rune(name)) > 16 {
+					name = string([]rune(name)[:16])
+				}
+				cl.Name = name
+				if vw, ok := msg["vw"].(float64); ok && vw > 100 {
+					cl.ViewW = vw
+				}
+				if vh, ok := msg["vh"].(float64); ok && vh > 100 {
+					cl.ViewH = vh
+				}
+				srv.mu.Lock()
+				if cl.CreatureID != 0 {
+					if old := srv.findCreatureByID(cl.CreatureID); old != nil {
+						old.Dead = true
+					}
+				}
+				nc := srv.createCreature(cl.Name, PlayerColor, cl)
+				cl.CreatureID = nc.ID
+				srv.mu.Unlock()
+				spawnMsg, _ := json.Marshal(map[string]any{"type": "spawned", "id": nc.ID})
+				cl.trySend(spawnMsg)
+			case "input":
+				srv.mu.Lock()
+				if cl.CreatureID != 0 {
+					if c := srv.findCreatureByID(cl.CreatureID); c != nil && !c.Dead {
+						if v, ok := msg["wx"].(float64); ok {
+							c.Input.WX = v
+						}
+						if v, ok := msg["wy"].(float64); ok {
+							c.Input.WY = v
+						}
+						if v, ok := msg["lmb"].(bool); ok {
+							c.Input.LMB = v
+						}
+						if v, ok := msg["space"].(bool); ok {
+							c.Input.Space = v
+						}
+						if v, ok := msg["autoFire"].(bool); ok {
+							c.Input.AutoFire = v
+						}
+						if v, ok := msg["moveActive"].(bool); ok {
+							c.Input.MoveActive = v
+						}
+						if v, ok := msg["moveAngle"].(float64); ok {
+							c.Input.MoveAngle = v
+						}
+					}
+				}
+				srv.mu.Unlock()
+			case "upgrade":
+				key, _ := msg["key"].(string)
+				srv.mu.Lock()
+				if cl.CreatureID != 0 {
+					if c := srv.findCreatureByID(cl.CreatureID); c != nil && !c.Dead {
+						srv.upgradeStat(c, key)
+					}
+				}
+				srv.mu.Unlock()
+			case "evolve":
+				id, _ := msg["id"].(string)
+				srv.mu.Lock()
+				if cl.CreatureID != 0 {
+					if c := srv.findCreatureByID(cl.CreatureID); c != nil && !c.Dead {
+						srv.evolve(c, id)
+					}
+				}
+				srv.mu.Unlock()
+			}
+		}
+	})
+
+	log.Printf("TERRADRILL.IO server listening on :%s", port)
+	log.Fatal(http.ListenAndServe(":"+port, nil))
+}
