@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>TERRADRILL.IO</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   @font-face {
     font-family: 'UbuntuSans';
@@ -95,6 +96,18 @@
   .death-stat-box{background:#1e1e20;border:2px solid #44474d;border-radius:3px;padding:10px}
   .death-stat-val{font-size:19px;font-weight:700;color:#ffe270}
   .death-stat-lbl{font-size:11px;font-weight:500;color:rgba(255,255,255,.8)}
+  
+  #teamWrap{position:fixed;top:14px;right:14px;z-index:35;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:300px;pointer-events:auto}
+  #createTeamBtn{height:38px;padding:0 16px;border-radius:3px;border:2px solid #146a91;background:#249ed6;color:#ffffff;font-family:var(--font);font-size:13px;font-weight:700;letter-spacing:.7px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+  #createTeamBtn:hover{background:#2eb2ed}
+  #createTeamBtn:active{background:#1b82b2}
+  #teamBox{background:transparent;color:#ffffff;text-align:right;font-size:13px;line-height:1.45;text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9);display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+  #teamStatus{font-size:12.5px;font-weight:700;color:#ffe270}
+  #teamInvite{font-size:11.5px;font-weight:700;color:#7de8ff;cursor:pointer;text-decoration:underline;word-break:break-all;max-width:290px}
+  #teamInvite:hover{color:#b5f4ff}
+  #teamCopied{font-size:11px;font-weight:700;color:#67eb7a}
+  #teamTitle{font-size:12.5px;font-weight:700;color:#ffffff;margin-top:2px}
+  #teamMembers{display:flex;flex-direction:column;align-items:flex-end;font-size:12.5px;font-weight:500;color:#ffffff}
   @media(max-width:960px){#upgradePanel{width:205px}#leaderboard{width:208px;padding:9px 10px 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88)}#minimapWrap{width:146px;height:146px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e}#bottomHud{min-width:210px;width:calc(100vw - 430px)}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
 </style>
 </head>
@@ -137,6 +150,16 @@
 </div>
 
 <div id="startOverlay" class="overlay-screen">
+  <div id="teamWrap">
+    <button id="createTeamBtn" type="button">СОЗДАТЬ КОМАНДУ</button>
+    <div id="teamBox" class="hidden">
+      <div id="teamStatus" class="hidden"></div>
+      <div id="teamInvite" class="hidden" title="Нажми, чтобы скопировать"></div>
+      <div id="teamCopied" class="hidden">Скопировано!</div>
+      <div id="teamTitle" class="hidden">Твоя команда:</div>
+      <div id="teamMembers"></div>
+    </div>
+  </div>
   <div class="menu-card">
     <div class="game-logo">TERRA<span>DRILL</span>.IO</div>
     <input id="nicknameInput" type="text" maxlength="16" placeholder="Введите ваш ник..." autocomplete="off" spellcheck="false">
@@ -381,6 +404,7 @@
           cc.globalCompositeOperation='source-over';
         }
       }
+      if(netRole==='host'&&count>0)netCarveBatch.push({x:Math.round(wx),y:Math.round(wy),r:Math.round(rad)});
       return{count,maxType,hardness:count?hSum/count:0};
     },
     stampRestore(wx,wy,worldRad){
@@ -459,6 +483,10 @@
 
   let viewW=innerWidth,viewH=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
   let gameMode='menu',autoFire=false,nextId=1,worldTime=0,lastFrame=performance.now(),fps=60,hudAccum=0;
+  let netRole='solo',teamCode=null,peer=null,hostConn=null,clientConns=new Map(),teamMembers=[];
+  let netCarveBatch=[],netStateAccum=0,netInputAccum=0,myRemoteId=null;
+  let clientInterp=new Map(),clientCamTarget={x:0,y:0,zoom:1};
+  const isAlly=(a,b)=>!!(a&&b&&a.teamId&&b.teamId&&a.teamId===b.teamId);
   let creatures=[],player=null,oreVeins=[],orbs=[],bullets=[],particles=[],texts=[],botRespawns=[],spectateId=null;
   const camera={x:0,y:0,zoom:1,shake:0};
   const input={mx:viewW/2,my:viewH/2,wx:0,wy:0,lmb:false,space:false};
@@ -480,7 +508,7 @@
   function createCreature(opts){
     const pos=findSafeSpawn(opts.isPlayer?200:380,opts.isPlayer?460:380),ang=Math.random()*Math.PI*2;
     const c={
-      id:nextId++,name:opts.name,spawnTime:worldTime,isPlayer:!!opts.isPlayer,color:opts.color,outline:shadeHex(opts.color,-38),highlight:shadeHex(opts.color,28),
+      id:nextId++,name:opts.name,spawnTime:worldTime,isPlayer:!!opts.isPlayer,teamId:opts.teamId||null,remotePeerId:opts.remotePeerId||null,color:opts.color,outline:shadeHex(opts.color,-38),highlight:shadeHex(opts.color,28),
       classId:'digger',x:pos.x,y:pos.y,prevX:pos.x,prevY:pos.y,angle:ang,targetAngle:ang,drillPhase:0,drillSpin:10,
       level:1,xp:0,xpNeeded:xpForNextLevel(1),mass:100,peakMass:100,skillPoints:0,
       stats:{drill:0,speed:0,hp:0,damage:0,reload:0,bulletSpeed:0},
@@ -540,6 +568,7 @@
   }
 
   function upgradeStat(c,key){
+    if(netRole==='client'&&c===player){if(hostConn&&hostConn.open)hostConn.send({type:'upgrade',key});return false;}
     if(!c||c.dead||c.skillPoints<=0||c.stats[key]>=MAX_STAT_LVL)return false;
     c.stats[key]++;c.skillPoints--;
     if(key==='hp'){const om=c.maxHp;c.maxHp=getMaxHp(c);c.hp=Math.min(c.maxHp,c.hp+(c.maxHp-om)+25);}
@@ -548,6 +577,7 @@
   }
 
   function evolve(c,nid){
+    if(netRole==='client'&&c===player){if(hostConn&&hostConn.open)hostConn.send({type:'evolve',id:nid});return;}
     if(!c||c.dead||!CLASSES[nid]||!CLASSES[c.classId].evolvesTo.includes(nid))return;
     c.classId=nid;c.maxHp=getMaxHp(c);c.hp=c.maxHp;c.headR=getHeadR(c);
     const nc=CLASSES[nid];
@@ -564,7 +594,13 @@
       killer.kills++;const kxp=60+v.level*28;grantXP(killer,kxp,40);
       if(killer.isPlayer){spawnText(v.x,v.y-24,`УБИТ ${v.name} (+${kxp} XP)`,'#70ff8d',16);camera.shake=Math.max(camera.shake,9);}
     }
-    if(v.isPlayer){camera.shake=14;showDeath(killer?`Уничтожил: ${killer.name} (${CLASSES[killer.classId].name})`:'Погиб в глубинах');}
+    if(v.remotePeerId&&netRole==='host'){
+      const entry=clientConns.get(v.remotePeerId);
+      if(entry&&entry.conn&&entry.conn.open){
+        entry.conn.send({type:'dead',killerName:killer?`${killer.name} (${CLASSES[killer.classId].name})`:'Погиб в глубинах',peakMass:Math.floor(v.peakMass),level:v.level,kills:v.kills,duration:worldTime-(v.spawnTime||worldTime)});
+      }
+      if(entry)entry.creatureId=null;
+    }else if(v.isPlayer){camera.shake=14;showDeath(killer?`Уничтожил: ${killer.name} (${CLASSES[killer.classId].name})`:'Погиб в глубинах');}
     else{botRespawns.push(randRange(2.8,5));if(spectateId===v.id)spectateId=null;}
   }
 
@@ -598,7 +634,7 @@
   function findTarget(owner,ox,oy,range){
     const r2=range*range;let best=null,bs=Infinity;
     for(const o of creatures){
-      if(o.dead||o.id===owner.id)continue;
+      if(o.dead||o.id===owner.id||isAlly(owner,o))continue;
       const dx=Math.max(o.minX-ox,0,ox-o.maxX),dy=Math.max(o.minY-oy,0,oy-o.maxY);
       if(dx*dx+dy*dy>r2)continue;
       let tx=o.x,ty=o.y,bd=distSq(ox,oy,o.x,o.y);
@@ -644,7 +680,7 @@
       c.aiTimer=randRange(.28,.58);c.aiBoost=false;
       let threat=null,td=Infinity,prey=null,pd=Infinity;
       for(const o of creatures){
-        if(o.dead||o.id===c.id)continue;const d=dist(c.x,c.y,o.x,o.y);
+        if(o.dead||o.id===c.id||isAlly(c,o))continue;const d=dist(c.x,c.y,o.x,o.y);
         if(d<620){if(o.mass>c.mass*1.15){if(d<td){td=d;threat=o;}}else if(o.hp/o.maxHp<.45||c.mass>o.mass*1.25){if(d<pd){pd=d;prey=o;}}}
       }
       if(c.hp/c.maxHp<.36&&threat){const a=Math.atan2(c.y-threat.y,c.x-threat.x);c.aiTx=c.x+Math.cos(a)*500;c.aiTy=c.y+Math.sin(a)*500;c.aiBoost=c.mass>140;}
@@ -687,6 +723,7 @@
       if(worldTime-c.lastDmg>3&&c.hp<c.maxHp)c.hp=Math.min(c.maxHp,c.hp+(5.5+c.stats.hp*2.4+c.level*.35)*dt);
 
       if(c.isPlayer&&gameMode==='playing'){const dx=input.wx-c.x,dy=input.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);c.boosting=input.space&&c.mass>115;}
+      else if(c.remotePeerId&&c.remoteInput){const ri=c.remoteInput;const dx=ri.wx-c.x,dy=ri.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);c.boosting=!!ri.space&&c.mass>115;}
       else{updateBotAI(c,dt);c.boosting=c.aiBoost&&c.mass>125;}
 
       c.angle=lerpAngle(c.angle,c.targetAngle,Math.min(1,dt*(c.boosting?5.6:4.8)));
@@ -734,12 +771,15 @@
 
       const vis=getVision(c)*.85,rlB=Math.max(.18,.58*Math.pow(.87,c.stats.reload))*cls.reloadMult;
       c.reload-=dt;
-      const isPlayerActive=c.isPlayer&&gameMode==='playing';
-      const playerFiring=isPlayerActive&&(input.lmb||autoFire);
-      const tg=c.isPlayer?null:findTarget(c,c.x,c.y,vis);
-      const headAim=isPlayerActive?Math.atan2(input.wy-c.y,input.wx-c.x):tg?Math.atan2(tg.y-c.y,tg.x-c.x):c.angle;
+      const isRemoteActive=!!(c.remotePeerId&&c.remoteInput);
+      const isPlayerActive=(c.isPlayer&&gameMode==='playing')||isRemoteActive;
+      const aimX=isRemoteActive?c.remoteInput.wx:input.wx;
+      const aimY=isRemoteActive?c.remoteInput.wy:input.wy;
+      const playerFiring=isRemoteActive?(c.remoteInput.lmb||c.remoteInput.autoFire):(c.isPlayer&&gameMode==='playing'&&(input.lmb||autoFire));
+      const tg=(c.isPlayer||isRemoteActive)?null:findTarget(c,c.x,c.y,vis);
+      const headAim=isPlayerActive?Math.atan2(aimY-c.y,aimX-c.x):tg?Math.atan2(tg.y-c.y,tg.x-c.x):c.angle;
       c.turretAngle=lerpAngle(c.turretAngle,headAim,Math.min(1,dt*(isPlayerActive?18:12)));
-      if(((isPlayerActive&&playerFiring)||(!c.isPlayer&&tg))&&c.reload<=0){
+      if(((isPlayerActive&&playerFiring)||(!c.isPlayer&&!isRemoteActive&&tg))&&c.reload<=0){
         c.reload=rlB;c.recoil=cls.headWeapon==='rail'||cls.headWeapon==='heavy_twin'?8:cls.headWeapon==='gatling'||cls.headWeapon==='machine'?3.5:5;
         const ba=c.turretAngle,md=cls.headWeapon==='sniper'||cls.headWeapon==='rail'?c.headR+22:c.headR+12;
         if(cls.headWeapon==='twin'||cls.headWeapon==='heavy_twin'){
@@ -756,7 +796,7 @@
       for(let s=cls.turretInterval;s<tot;s+=cls.turretInterval){
         const sg=c.segments[s];sg.reload-=dt;
         if(isPlayerActive){
-          sg.turretAngle=lerpAngle(sg.turretAngle,Math.atan2(input.wy-sg.y,input.wx-sg.x),Math.min(1,dt*18));
+          sg.turretAngle=lerpAngle(sg.turretAngle,Math.atan2(aimY-sg.y,aimX-sg.x),Math.min(1,dt*18));
           if(playerFiring&&sg.reload<=0){
             const sMult=cls.segmentWeapon==='gatling_turret'?2.2:cls.segmentWeapon==='machine_turret'?1.85:1.48;
             sg.reload=rlB*sMult;sg.recoil=cls.segmentWeapon==='gatling_turret'||cls.segmentWeapon==='machine_turret'?2.5:4;
@@ -795,7 +835,7 @@
       const ax=a.x+Math.cos(a.angle)*a.headR*1.15,ay=a.y+Math.sin(a.angle)*a.headR*1.15;
       const aPow=(1+a.stats.hp*.25+a.stats.drill*.35)*CLASSES[a.classId].drillDamageMult*(a.boosting?1.25:1);
       for(let j=0;j<creatures.length;j++){
-        if(i===j)continue;const b=creatures[j];if(b.dead)continue;
+        if(i===j)continue;const b=creatures[j];if(b.dead||isAlly(a,b))continue;
         if(a.x+a.headR*2.2<b.minX||a.x-a.headR*2.2>b.maxX||a.y+a.headR*2.2<b.minY||a.y-a.headR*2.2>b.maxY)continue;
         const bPow=1+b.stats.hp*.32+b.stats.drill*.22;
         for(let s=0;s<b.segments.length;s++){
@@ -821,7 +861,7 @@
       for(let vi=oreVeins.length-1;vi>=0;vi--){const v=oreVeins[vi];if(b.hitIds&&b.hitIds.has(v.id))continue;if(distSq(b.x,b.y,v.x,v.y)<=(b.radius+v.r)**2){damageVein(vi,b.damage,owner);if(b.hitIds)b.hitIds.add(v.id);if(--b.pierce<=0){bullets.splice(i,1);rem=true;break;}}}
       if(rem)continue;
       for(const c of creatures){
-        if(c.dead||c.id===b.ownerId||(b.hitIds&&b.hitIds.has(c.id)))continue;
+        if(c.dead||c.id===b.ownerId||(owner&&isAlly(owner,c))||(b.hitIds&&b.hitIds.has(c.id)))continue;
         if(b.x+b.radius<c.minX||b.x-b.radius>c.maxX||b.y+b.radius<c.minY||b.y-b.radius>c.maxY)continue;
         for(let s=0;s<c.segments.length;s++){const sg=c.segments[s];if(distSq(b.x,b.y,sg.x,sg.y)<=(b.radius+sg.r)**2){applyDmg(c,b.damage*(s===0?1.15:.88),owner,false);if(b.hitIds)b.hitIds.add(c.id);if(--b.pierce<=0){bullets.splice(i,1);rem=true;}break;}}
         if(rem)break;
@@ -1014,7 +1054,7 @@
     mmCtx.save();mmCtx.clearRect(0,0,140,140);mmCtx.beginPath();mmCtx.arc(70,70,69,0,Math.PI*2);mmCtx.clip();
     mmCtx.drawImage(Terrain.mmTerrain,0,0);
     const sc=Terrain.mmScale;
-    for(const c of creatures){if(c.dead||c.isPlayer)continue;mmCtx.fillStyle='#ff6b6b';mmCtx.beginPath();mmCtx.arc((c.x+ARENA_RADIUS)*sc,(c.y+ARENA_RADIUS)*sc,c.mass>800?3:2.1,0,Math.PI*2);mmCtx.fill();}
+    for(const c of creatures){if(c.dead||c.isPlayer)continue;mmCtx.fillStyle=(player&&isAlly(player,c))?'#5eeeff':'#ff6b6b';mmCtx.beginPath();mmCtx.arc((c.x+ARENA_RADIUS)*sc,(c.y+ARENA_RADIUS)*sc,c.mass>800?3:2.1,0,Math.PI*2);mmCtx.fill();}
     if(player&&!player.dead){mmCtx.save();mmCtx.translate((player.x+ARENA_RADIUS)*sc,(player.y+ARENA_RADIUS)*sc);mmCtx.rotate(player.angle);mmCtx.beginPath();mmCtx.moveTo(6.5,0);mmCtx.lineTo(-4.5,-4);mmCtx.lineTo(-2.5,0);mmCtx.lineTo(-4.5,4);mmCtx.closePath();mmCtx.fillStyle='#5eeeff';mmCtx.fill();mmCtx.restore();}
     mmCtx.restore();
   }
@@ -1123,8 +1163,16 @@
 
   function startGame(){
     const raw=nickIn.value.trim();const name=raw||'Digger';lsSet('td_nick',raw);
+    if(netRole==='client'){
+      if(hostConn&&hostConn.open){
+        hostConn.send({type:'name',name});
+        hostConn.send({type:'start'});
+      }
+      gameMode='playing';startOv.classList.add('hidden');deathOv.classList.add('hidden');hudEl.classList.remove('hidden');
+      evoKey='';return;
+    }
     if(player&&!player.dead)player.dead=true;
-    player=createCreature({name,color:'#24a8e6',isPlayer:true});
+    player=createCreature({name,color:'#24a8e6',isPlayer:true,teamId:netRole==='host'?teamCode:null});
     camera.x=player.x;camera.y=player.y;camera.zoom=1;camera.shake=0;
     gameMode='playing';startOv.classList.add('hidden');deathOv.classList.add('hidden');hudEl.classList.remove('hidden');
     evoKey='';updateUpgradeUI();updateEvoUI();updateHUD();
@@ -1169,13 +1217,242 @@
   document.getElementById('respawnBtn').addEventListener('click',startGame);
   document.getElementById('mainMenuBtn').addEventListener('click',goToMainMenu);
 
+  function broadcastState(){
+    if(netRole!=='host'||clientConns.size===0)return;
+    const cs=creatures.filter(c=>!c.dead).map(c=>({
+      id:c.id,name:c.name,color:c.color,outline:c.outline,highlight:c.highlight,
+      classId:c.classId,teamId:c.teamId,x:c.x,y:c.y,angle:c.angle,turretAngle:c.turretAngle,
+      drillPhase:c.drillPhase,headR:c.headR,hp:c.hp,maxHp:c.maxHp,level:c.level,
+      xp:c.xp,xpNeeded:c.xpNeeded,mass:c.mass,peakMass:c.peakMass,kills:c.kills,
+      skillPoints:c.skillPoints,stats:c.stats,boosting:c.boosting,flash:c.flash,
+      segments:c.segments.map(s=>({x:s.x,y:s.y,r:s.r,angle:s.angle,turretAngle:s.turretAngle,recoil:s.recoil})),
+      dead:c.dead
+    }));
+    const msg={type:'state',creatures:cs,orbs:orbs.map(o=>({x:o.x,y:o.y,r:o.r,color:o.color,pulse:o.pulse})),bullets:bullets.map(b=>({x:b.x,y:b.y,radius:b.radius,color:b.color,outline:b.outline})),oreVeins:oreVeins.map(v=>({id:v.id,type:v.type,x:v.x,y:v.y,r:v.r,hp:v.hp,maxHp:v.maxHp,hasAura:v.hasAura,isRainbow:v.isRainbow,angle:v.angle,flash:v.flash,po:v.po,rainbowPhase:v.rainbowPhase})),worldTime};
+    const carveMsg=netCarveBatch.length?{type:'carveBatch',items:netCarveBatch.splice(0)}:null;
+    for(const entry of clientConns.values()){
+      if(entry.conn&&entry.conn.open){
+        if(carveMsg)entry.conn.send(carveMsg);
+        entry.conn.send(msg);
+      }
+    }
+  }
+
+  function updateClientInterp(dt){
+    worldTime+=dt;
+    const t=Math.min(1,dt*14);
+    for(const c of creatures){
+      const trg=clientInterp.get(c.id);
+      if(!trg)continue;
+      c.x=lerp(c.x,trg.x,t);c.y=lerp(c.y,trg.y,t);
+      c.angle=lerpAngle(c.angle,trg.angle,t);
+      c.turretAngle=lerpAngle(c.turretAngle,trg.turretAngle,t);
+      c.drillPhase=lerp(c.drillPhase,trg.drillPhase,t);
+      let mnX=c.x-c.headR,mxX=c.x+c.headR,mnY=c.y-c.headR,mxY=c.y+c.headR;
+      for(let s=0;s<c.segments.length&&s<trg.segments.length;s++){
+        const sg=c.segments[s],ts=trg.segments[s];
+        sg.x=lerp(sg.x,ts.x,t);sg.y=lerp(sg.y,ts.y,t);
+        sg.turretAngle=lerpAngle(sg.turretAngle,ts.turretAngle,t);
+        if(sg.x-sg.r<mnX)mnX=sg.x-sg.r;if(sg.x+sg.r>mxX)mxX=sg.x+sg.r;
+        if(sg.y-sg.r<mnY)mnY=sg.y-sg.r;if(sg.y+sg.r>mxY)mxY=sg.y+sg.r;
+      }
+      c.minX=mnX;c.maxX=mxX;c.minY=mnY;c.maxY=mxY;
+    }
+    const tgt=player&&!player.dead&&gameMode==='playing'?player:creatures[0]||null;
+    if(tgt){
+      const la=tgt.isPlayer&&gameMode==='playing'?40:0;
+      camera.x=lerp(camera.x,tgt.x+Math.cos(tgt.angle)*la,Math.min(1,dt*8));
+      camera.y=lerp(camera.y,tgt.y+Math.sin(tgt.angle)*la,Math.min(1,dt*8));
+      const bs=clamp(Math.sqrt((viewW*viewH)/(1280*720)),.72,1.3);
+      const tz=bs*CLASSES[tgt.classId].zoom/(1+Math.min(Math.max(0,tgt.mass-100),6000)/14000)*(gameMode==='menu'?.92:1);
+      camera.zoom=lerp(camera.zoom,tz,Math.min(1,dt*4));
+    }
+    input.wx=camera.x+(input.mx-viewW/2)/camera.zoom;
+    input.wy=camera.y+(input.my-viewH/2)/camera.zoom;
+    netInputAccum+=dt;
+    if(gameMode==='playing'&&hostConn&&hostConn.open&&netInputAccum>=0.05){
+      netInputAccum=0;
+      hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire});
+    }
+  }
+
   function loop(now){
     const dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;
     fps=lerp(fps,dt>0?1/dt:60,.08);
-    update(dt);render();
+    if(netRole==='client'){
+      updateClientInterp(dt);
+    }else{
+      update(dt);
+      if(netRole==='host'){
+        netStateAccum+=dt;
+        if(netStateAccum>=0.05){netStateAccum=0;broadcastState();}
+      }
+    }
+    render();
     hudAccum+=dt;if(hudAccum>=.1){hudAccum=0;updateHUD();}
     requestAnimationFrame(loop);
   }
+
+
+  // --- P2P Multiplayer (PeerJS) ---
+  const createTeamBtn=document.getElementById('createTeamBtn');
+  const teamBox=document.getElementById('teamBox');
+  const teamStatus=document.getElementById('teamStatus');
+  const teamInvite=document.getElementById('teamInvite');
+  const teamCopied=document.getElementById('teamCopied');
+  const teamTitle=document.getElementById('teamTitle');
+  const teamMembersEl=document.getElementById('teamMembers');
+
+  function getMyNick(){return nickIn.value.trim()||'Digger';}
+
+  function renderTeamBox(){
+    teamBox.classList.remove('hidden');
+    if(teamMembers.length){
+      teamTitle.classList.remove('hidden');
+      teamMembersEl.innerHTML=teamMembers.map(m=>`<div>${m.name} (${m.role})</div>`).join('');
+    }
+  }
+
+  function broadcastTeam(){
+    const list=[{name:getMyNick(),role:'Хост'}];
+    for(const entry of clientConns.values())list.push({name:entry.name||'Игрок',role:'Игрок'});
+    teamMembers=list;
+    renderTeamBox();
+    for(const entry of clientConns.values()){
+      if(entry.conn&&entry.conn.open)entry.conn.send({type:'team',members:list});
+    }
+  }
+
+  function setupHost(code){
+    netRole='host';teamCode=code;
+    createTeamBtn.classList.add('hidden');
+    const url=`${location.origin}${location.pathname}?team=${code}`;
+    teamBox.classList.remove('hidden');
+    teamInvite.textContent=url;
+    teamInvite.classList.remove('hidden');
+    teamInvite.onclick=()=>{
+      if(navigator.clipboard)navigator.clipboard.writeText(url).catch(()=>{});
+      teamCopied.classList.remove('hidden');
+      setTimeout(()=>teamCopied.classList.add('hidden'),1600);
+    };
+    broadcastTeam();
+    if(typeof Peer==='undefined'){teamStatus.textContent='PeerJS не загружен';teamStatus.classList.remove('hidden');return;}
+    peer=new Peer('td-'+code);
+    peer.on('open',()=>{teamStatus.classList.add('hidden');});
+    peer.on('connection',conn=>{
+      const pid=conn.peer;
+      const entry={conn,name:'Игрок',creatureId:null};
+      clientConns.set(pid,entry);
+      conn.on('open',()=>{
+        conn.send({type:'initMap',grid:Terrain.grid.slice()});
+        broadcastTeam();
+      });
+      conn.on('data',msg=>{
+        if(!msg||typeof msg!=='object')return;
+        if(msg.type==='join'){entry.name=String(msg.name||'Игрок').slice(0,16);broadcastTeam();}
+        else if(msg.type==='name'){entry.name=String(msg.name||'Игрок').slice(0,16);const c=creatures.find(k=>k.id===entry.creatureId);if(c)c.name=entry.name;broadcastTeam();}
+        else if(msg.type==='start'){
+          const old=creatures.find(k=>k.id===entry.creatureId);
+          if(old&&!old.dead)old.dead=true;
+          const nc=createCreature({name:entry.name,color:'#24a8e6',isPlayer:false,teamId:teamCode,remotePeerId:pid});
+          entry.creatureId=nc.id;
+          conn.send({type:'spawned',id:nc.id});
+        }else if(msg.type==='input'){
+          const c=creatures.find(k=>k.id===entry.creatureId&&!k.dead);
+          if(c)c.remoteInput={wx:msg.wx,wy:msg.wy,lmb:!!msg.lmb,space:!!msg.space,autoFire:!!msg.autoFire};
+        }else if(msg.type==='upgrade'){
+          const c=creatures.find(k=>k.id===entry.creatureId&&!k.dead);
+          if(c)upgradeStat(c,msg.key);
+        }else if(msg.type==='evolve'){
+          const c=creatures.find(k=>k.id===entry.creatureId&&!k.dead);
+          if(c)evolve(c,msg.id);
+        }
+      });
+      conn.on('close',()=>{
+        const c=creatures.find(k=>k.id===entry.creatureId);
+        if(c)c.dead=true;
+        clientConns.delete(pid);
+        broadcastTeam();
+      });
+    });
+  }
+
+  function setupClient(code){
+    netRole='client';teamCode=code;
+    createTeamBtn.classList.add('hidden');
+    teamBox.classList.remove('hidden');
+    teamStatus.textContent='Подключение к команде...';
+    teamStatus.classList.remove('hidden');
+    if(typeof Peer==='undefined'){teamStatus.textContent='PeerJS не загружен';return;}
+    peer=new Peer();
+    peer.on('open',()=>{
+      hostConn=peer.connect('td-'+code);
+      hostConn.on('open',()=>{
+        teamStatus.classList.add('hidden');
+        hostConn.send({type:'join',name:getMyNick()});
+      });
+      hostConn.on('data',msg=>{
+        if(!msg||typeof msg!=='object')return;
+        if(msg.type==='team'){teamMembers=msg.members||[];renderTeamBox();}
+        else if(msg.type==='initMap'&&msg.grid){
+          const arr=msg.grid instanceof Uint8Array?msg.grid:new Uint8Array(msg.grid);
+          Terrain.grid.set(arr);Terrain.baseGrid.set(arr);Terrain.chunks.fill(null);Terrain.buildMinimap();
+        }else if(msg.type==='carveBatch'&&Array.isArray(msg.items)){
+          for(const it of msg.items)Terrain.carve(it.x,it.y,it.r,false);
+        }else if(msg.type==='carve'){
+          Terrain.carve(msg.x,msg.y,msg.r,false);
+        }else if(msg.type==='spawned'){
+          myRemoteId=msg.id;
+        }else if(msg.type==='dead'){
+          if(player)player.dead=true;
+          gameMode='dead';hudEl.classList.add('hidden');deathOv.classList.remove('hidden');
+          document.getElementById('deathKiller').textContent='Уничтожил: '+(msg.killerName||'Неизвестно');
+          document.getElementById('dScore').textContent=Math.floor(msg.peakMass||0);
+          document.getElementById('dLevel').textContent=String(msg.level||1);
+          document.getElementById('dKills').textContent=String(msg.kills||0);
+          document.getElementById('dTime').textContent=formatDuration(msg.duration||0);
+        }else if(msg.type==='state'){
+          worldTime=msg.worldTime||worldTime;
+          orbs=(msg.orbs||[]);
+          bullets=(msg.bullets||[]);
+          oreVeins=(msg.oreVeins||[]).map(v=>({...v,def:VEIN_TYPES[v.type]||VEIN_TYPES.amber}));
+          const prevMap=new Map(creatures.map(c=>[c.id,c]));
+          const next=[];
+          for(const rc of (msg.creatures||[])){
+            clientInterp.set(rc.id,rc);
+            let loc=prevMap.get(rc.id);
+            if(!loc){
+              loc={...rc,isPlayer:rc.id===myRemoteId,minX:rc.x-rc.headR,maxX:rc.x+rc.headR,minY:rc.y-rc.headR,maxY:rc.y+rc.headR,segments:rc.segments.map(s=>({...s}))};
+            }else{
+              loc.name=rc.name;loc.color=rc.color;loc.outline=rc.outline;loc.highlight=rc.highlight;
+              loc.classId=rc.classId;loc.teamId=rc.teamId;loc.headR=rc.headR;loc.hp=rc.hp;loc.maxHp=rc.maxHp;
+              loc.level=rc.level;loc.xp=rc.xp;loc.xpNeeded=rc.xpNeeded;loc.mass=rc.mass;loc.peakMass=rc.peakMass;
+              loc.kills=rc.kills;loc.skillPoints=rc.skillPoints;loc.stats=rc.stats;loc.boosting=rc.boosting;
+              loc.flash=rc.flash;loc.dead=rc.dead;loc.isPlayer=rc.id===myRemoteId;
+              while(loc.segments.length<rc.segments.length)loc.segments.push({...rc.segments[loc.segments.length]});
+              while(loc.segments.length>rc.segments.length)loc.segments.pop();
+              for(let s=0;s<loc.segments.length;s++){loc.segments[s].r=rc.segments[s].r;loc.segments[s].recoil=rc.segments[s].recoil;}
+            }
+            next.push(loc);
+            if(loc.id===myRemoteId)player=loc;
+          }
+          creatures=next;
+        }
+      });
+    });
+  }
+
+  createTeamBtn.addEventListener('click',()=>{
+    const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code='';for(let i=0;i<5;i++)code+=chars[Math.floor(Math.random()*chars.length)];
+    setupHost(code);
+  });
+  nickIn.addEventListener('input',()=>{
+    if(netRole==='host')broadcastTeam();
+    else if(netRole==='client'&&hostConn&&hostConn.open)hostConn.send({type:'name',name:getMyNick()});
+  });
+  const urlTeam=new URLSearchParams(location.search).get('team');
+  if(urlTeam)setupClient(urlTeam.trim());
 
   resize();
   initWorld();
