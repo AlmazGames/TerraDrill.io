@@ -836,10 +836,17 @@
       c.segments[0].x=c.x;c.segments[0].y=c.y;c.segments[0].r=c.headR;c.segments[0].angle=c.angle;
       let mnX=c.x-c.headR,mxX=c.x+c.headR,mnY=c.y-c.headR,mxY=c.y+c.headR;
       const tot=c.segments.length;
+      const maxBend=0.42;
       for(let s=1;s<tot;s++){
         const pr=c.segments[s-1],sg=c.segments[s];sg.r=getSegR(c,s,tot);
-        const sd=(pr.r+sg.r)*.57,dx=sg.x-pr.x,dy=sg.y-pr.y,d=Math.hypot(dx,dy)||.001;
-        if(d>sd*.96){sg.x=pr.x+(dx/d)*sd;sg.y=pr.y+(dy/d)*sd;sg.angle=Math.atan2(pr.y-sg.y,pr.x-sg.x);}
+        const sd=(pr.r+sg.r)*.57,dx=sg.x-pr.x,dy=sg.y-pr.y,d=Math.hypot(dx,dy);
+        let dir=d>0.001?Math.atan2(pr.y-sg.y,pr.x-sg.x):pr.angle;
+        let diff=angleDiff(pr.angle,dir);
+        if(diff>maxBend)dir=pr.angle+maxBend;
+        else if(diff<-maxBend)dir=pr.angle-maxBend;
+        sg.angle=dir;
+        sg.x=pr.x-Math.cos(dir)*sd;
+        sg.y=pr.y-Math.sin(dir)*sd;
         if(sg.recoil>0)sg.recoil=Math.max(0,sg.recoil-dt*24);
         if(sg.flash>0)sg.flash=Math.max(0,sg.flash-dt);
         if(worldTime-(sg.lastDmg??-10)>3&&sg.hp<sg.maxHp)sg.hp=Math.min(sg.maxHp,sg.hp+(4.5+c.stats.hp*1.8+c.level*0.25)*dt);
@@ -915,18 +922,68 @@
       const aPow=(1+a.stats.hp*.25+a.stats.drill*.35)*CLASSES[a.classId].drillDamageMult*(a.boosting?1.25:1);
       for(let j=0;j<creatures.length;j++){
         if(i===j)continue;const b=creatures[j];if(b.dead||isAlly(a,b))continue;
-        if(a.x+a.headR*2.2<b.minX||a.x-a.headR*2.2>b.maxX||a.y+a.headR*2.2<b.minY||a.y-a.headR*2.2>b.maxY)continue;
+        if(a.maxX<b.minX||a.minX>b.maxX||a.maxY<b.minY||a.minY>b.maxY)continue;
         const bPow=1+b.stats.hp*.32+b.stats.drill*.22;
+        let drillHit=false;
         for(let s=0;s<b.segments.length;s++){
           const sg=b.segments[s],hr=a.headR*.92+sg.r*.85;
           if(distSq(ax,ay,sg.x,sg.y)<hr*hr){
+            drillHit=true;
             applyDmg(b,48*aPow*dt*(s===0?1.15:1.3),a,true,s);
             applyDmg(a,(36*bPow/Math.max(.75,aPow*.65))*dt*(s===0?1.15:.82),b,false,0);
             if(aPow>bPow*1.12&&b.mass>110&&s>1&&Math.random()<dt*7){b.mass=Math.max(100,b.mass-16);spawnOrb(sg.x+randRange(-12,12),sg.y+randRange(-12,12),11,b.highlight,6.2);}
             const d=dist(a.x,a.y,sg.x,sg.y)||1,nx=(a.x-sg.x)/d,ny=(a.y-sg.y)/d;
-            a.x+=nx*105*dt;a.y+=ny*105*dt;if(s===0){b.x-=nx*105*dt;b.y-=ny*105*dt;}
+            const overlap=(a.headR+sg.r)-d;
+            if(overlap>0){
+              if(s===0){
+                a.x+=nx*overlap*0.5;a.y+=ny*overlap*0.5;
+                b.x-=nx*overlap*0.5;b.y-=ny*overlap*0.5;
+                b.segments[0].x=b.x;b.segments[0].y=b.y;
+              }else{
+                a.x+=nx*overlap*0.85;a.y+=ny*overlap*0.85;
+                sg.x-=nx*overlap*0.15;sg.y-=ny*overlap*0.15;
+              }
+              a.segments[0].x=a.x;a.segments[0].y=a.y;
+            }
+            a.x+=nx*105*dt;a.y+=ny*105*dt;
+            if(s===0){b.x-=nx*105*dt;b.y-=ny*105*dt;b.segments[0].x=b.x;b.segments[0].y=b.y;}
+            a.segments[0].x=a.x;a.segments[0].y=a.y;
             if(Math.random()<dt*16)spawnBurst((ax+sg.x)*.5,(ay+sg.y)*.5,'#ffe066',2,70,200,4.5);
             break;
+          }
+        }
+        // Твёрдое отталкивание: голова и все сегменты 'a' не проходят сквозь тело противника 'b'
+        if(!a.dead&&!b.dead){
+          let aMoved=false,bHeadMoved=false;
+          for(let sa=0;sa<a.segments.length;sa++){
+            const sga=a.segments[sa];
+            for(let sb=0;sb<b.segments.length;sb++){
+              const sgb=b.segments[sb];
+              const minD=sga.r+sgb.r;
+              const dx=sga.x-sgb.x,dy=sga.y-sgb.y;
+              const d2=dx*dx+dy*dy;
+              if(d2<minD*minD){
+                const d=Math.sqrt(d2)||0.001;
+                const overlap=minD-d;
+                const nx=dx/d,ny=dy/d;
+                let wa,wb;
+                if(sa===0&&sb===0){wa=0.5;wb=0.5;}
+                else if(sa===0){wa=0.85;wb=0.15;}
+                else if(sb===0){wa=0.15;wb=0.85;}
+                else{wa=0.5;wb=0.5;}
+                const shiftA=overlap*wa,shiftB=overlap*wb;
+                if(sa===0){a.x+=nx*shiftA;a.y+=ny*shiftA;sga.x=a.x;sga.y=a.y;aMoved=true;}
+                else{sga.x+=nx*shiftA;sga.y+=ny*shiftA;aMoved=true;}
+                if(sb===0){b.x-=nx*shiftB;b.y-=ny*shiftB;sgb.x=b.x;sgb.y=b.y;bHeadMoved=true;}
+                else{sgb.x-=nx*shiftB;sgb.y-=ny*shiftB;}
+              }
+            }
+          }
+          if(aMoved){
+            a.segments[0].x=a.x;a.segments[0].y=a.y;
+          }
+          if(bHeadMoved){
+            b.segments[0].x=b.x;b.segments[0].y=b.y;
           }
         }
       }
