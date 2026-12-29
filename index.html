@@ -114,6 +114,16 @@
   #teamCopied{font-size:11px;font-weight:700;color:#67eb7a}
   #teamTitle{font-size:12.5px;font-weight:700;color:#ffffff;margin-top:2px}
   #teamMembers{display:flex;flex-direction:column;align-items:flex-end;font-size:12.5px;font-weight:500;color:#ffffff}
+  #teamChatMessages{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-top:4px;max-width:290px;width:100%}
+  .team-chat-msg{font-size:12px;font-weight:500;color:#ffffff;text-align:right;text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9);word-break:break-word;opacity:1;transition:opacity 0.6s ease}
+  .team-chat-msg.fade-out{opacity:0}
+  #teamChatRow{display:flex;align-items:center;gap:4px;margin-top:2px}
+  #teamChatInput{width:170px;height:28px;padding:0 8px;border-radius:3px;border:1.5px solid rgba(255,255,255,.28);background:rgba(20,20,22,.58);color:#ffffff;font-family:var(--font);font-size:12px;font-weight:500;outline:none;user-select:text;-webkit-user-select:text}
+  #teamChatInput::placeholder{color:rgba(255,255,255,.6)}
+  #teamChatInput:focus{border-color:#7de8ff;background:rgba(20,20,22,.78)}
+  #teamChatSend{width:28px;height:28px;border-radius:3px;border:1.5px solid rgba(255,255,255,.28);background:rgba(36,158,214,.78);color:#ffffff;font-size:12px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+  #teamChatSend:hover{background:rgba(46,178,237,.92)}
+  #teamChatSend:active{background:rgba(27,130,178,.95)}
   @media(max-width:960px){#upgradePanel{position:fixed;left:14px;bottom:14px;width:205px}#leaderboard{position:fixed;top:14px;right:14px;width:176px;padding:7px 8px 8px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88)}#minimapWrap{position:fixed;bottom:14px;right:14px;width:118px;height:118px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e}#bottomHud{min-width:210px;width:calc(100vw - 430px)}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
 </style>
 </head>
@@ -166,6 +176,11 @@
       <div id="teamCopied" class="hidden">Скопировано!</div>
       <div id="teamTitle" class="hidden">Твоя команда:</div>
       <div id="teamMembers"></div>
+      <div id="teamChatMessages"></div>
+      <div id="teamChatRow">
+        <input id="teamChatInput" type="text" maxlength="60" placeholder="Написать в чат..." enterkeyhint="send" autocomplete="off" spellcheck="false">
+        <button id="teamChatSend" type="button" title="Отправить">➤</button>
+      </div>
     </div>
   </div>
   <div class="menu-card">
@@ -194,12 +209,12 @@
 (() => {
   'use strict';
 
-  const ARENA_RADIUS = 3200, WORLD_SIZE = ARENA_RADIUS * 2;
+  const ARENA_RADIUS = 4480, WORLD_SIZE = ARENA_RADIUS * 2;
   const CELL_SIZE = 32, GRID_DIM = WORLD_SIZE / CELL_SIZE;
   const CHUNK_WORLD = 640, CHUNK_COUNT = WORLD_SIZE / CHUNK_WORLD;
   const CHUNK_SCALE = 0.5, CHUNK_PX = CHUNK_WORLD * CHUNK_SCALE;
   const MIN_SEGMENTS = 6, MAX_SEGMENTS = 44, BOT_COUNT = 12;
-  const MAX_ORBS = 680, MAX_VEINS = 185, MAX_PARTICLES = 320, MAX_STAT_LVL = 7;
+  const MAX_ORBS = 900, MAX_VEINS = 270, MAX_PARTICLES = 320, MAX_STAT_LVL = 7;
 
   const BOT_NAMES = ['MoleKing','ViperTank','BurrowX','SlateBite','GoldRush','CoreHunter','DiggyPro','IronWorm','PrismFang','TunnelRat','GeoBorer','Quartz','SubTerra','MegaMole','Bedrocker'];
   const ENEMY_COLOR = '#e64a4a';
@@ -667,9 +682,9 @@
     const cls=CLASSES[owner.classId];
     const spread=cls.spread?randRange(-cls.spread,cls.spread):0;
     const shotAng=ang+spread;
-    let sp=560*(1+owner.stats.bulletSpeed*.13)*cls.bulletSpeedMult;
+    let sp=400*(1+owner.stats.bulletSpeed*.13)*cls.bulletSpeedMult;
     let dmg=(14+owner.stats.damage*6.5)*cls.damageMult*ds;
-    let rad=cls.bulletRadius*(ds<.85?.8:1),life=.92*cls.rangeMult,pierce=cls.bulletPierce;
+    let rad=cls.bulletRadius*(ds<.85?.8:1),life=1.12*cls.rangeMult,pierce=cls.bulletPierce;
     let col=owner.color,isRail=false;
     if(kind==='sniper_turret'){sp*=1.15;life*=1.1;rad=5.2;}
     else if(kind==='heavy_turret'){dmg*=1.12;rad=7.8;}
@@ -920,7 +935,6 @@
     for(let i=bullets.length-1;i>=0;i--){
       const b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
       if(b.life<=0||Math.hypot(b.x,b.y)>ARENA_RADIUS){bullets.splice(i,1);continue;}
-      if(b.isRail&&Terrain.getCell(b.x,b.y)!==0)Terrain.carve(b.x,b.y,17,false);
       const owner=creatures.find(k=>k.id===b.ownerId)||null;let rem=false;
       for(let vi=oreVeins.length-1;vi>=0;vi--){const v=oreVeins[vi];if(b.hitIds&&b.hitIds.has(v.id))continue;if(distSq(b.x,b.y,v.x,v.y)<=(b.radius+v.r)**2){damageVein(vi,b.damage,owner);if(b.hitIds)b.hitIds.add(v.id);if(--b.pierce<=0){bullets.splice(i,1);rem=true;break;}}}
       if(rem)continue;
@@ -1250,8 +1264,8 @@
 
   function initWorld(){
     Terrain.init();creatures=[];oreVeins=[];orbs=[];bullets=[];particles=[];texts=[];botRespawns=[];
-    for(let i=0;i<155;i++)spawnVein();
-    for(let i=0;i<6;i++)spawnVein('royal');
+    for(let i=0;i<225;i++)spawnVein();
+    for(let i=0;i<8;i++)spawnVein('royal');
     const shuffled=[...BOT_NAMES].sort(()=>Math.random()-0.5);
     for(let i=0;i<BOT_COUNT;i++){
       const b=createCreature({name:'[bot] '+shuffled[i%shuffled.length],color:ENEMY_COLOR});
@@ -1272,6 +1286,7 @@
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
   addEventListener('keydown',e=>{
+    if(document.activeElement===teamChatInput){if(e.key==='Enter'){e.preventDefault();sendChatMessage();}return;}
     if(document.activeElement===nickIn){if(e.key==='Enter')startGame();return;}
     if(e.code==='Space'){e.preventDefault();if(!input.space){input.space=true;sendClientInputNow();}}
     if(e.code==='KeyE'&&gameMode==='playing'){
@@ -1379,20 +1394,69 @@
   const teamCopied=document.getElementById('teamCopied');
   const teamTitle=document.getElementById('teamTitle');
   const teamMembersEl=document.getElementById('teamMembers');
+  const teamChatMessages=document.getElementById('teamChatMessages');
+  const teamChatInput=document.getElementById('teamChatInput');
+  const teamChatSend=document.getElementById('teamChatSend');
+
+  function addChatMessage(name,text){
+    const cleanText=String(text||'').trim().slice(0,60);
+    if(!cleanText)return;
+    const cleanName=String(name||'Игрок').trim().slice(0,16)||'Игрок';
+    const el=document.createElement('div');
+    el.className='team-chat-msg';
+    el.textContent=`${cleanName}: ${cleanText}`;
+    teamChatMessages.appendChild(el);
+    while(teamChatMessages.children.length>5){
+      teamChatMessages.removeChild(teamChatMessages.firstChild);
+    }
+    setTimeout(()=>{
+      el.classList.add('fade-out');
+      setTimeout(()=>{if(el.parentNode)el.parentNode.removeChild(el);},650);
+    },7000);
+  }
+
+  function sendChatMessage(){
+    const text=teamChatInput.value.trim().slice(0,60);
+    if(!text)return;
+    teamChatInput.value='';
+    const myName=getMyNick();
+    if(netRole==='host'){
+      addChatMessage(myName,text);
+      for(const entry of clientConns.values()){
+        if(entry.conn&&entry.conn.open)entry.conn.send({type:'chat',name:myName,text});
+      }
+    }else if(netRole==='client'){
+      addChatMessage(myName,text);
+      if(hostConn&&hostConn.open)hostConn.send({type:'chat',text});
+    }
+  }
+
+  teamChatSend.addEventListener('click',sendChatMessage);
 
   function getMyNick(){return nickIn.value.trim()||'Digger';}
+
+  function detectDevice(){
+    return (window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent))) ? 'mobile' : 'pc';
+  }
+
+  function getDeviceIcon(device){
+    if(device==='mobile'){
+      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>';
+    }
+    return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>';
+  }
 
   function renderTeamBox(){
     teamBox.classList.remove('hidden');
     if(teamMembers.length){
       teamTitle.classList.remove('hidden');
-      teamMembersEl.innerHTML=teamMembers.map(m=>`<div>${m.name} (${m.role})</div>`).join('');
+      teamMembersEl.innerHTML=teamMembers.map(m=>`<div>${getDeviceIcon(m.device)}${m.name} (${m.role})</div>`).join('');
     }
   }
 
   function broadcastTeam(){
-    const list=[{name:getMyNick(),role:'Хост'}];
-    for(const entry of clientConns.values())list.push({name:entry.name||'Игрок',role:'Игрок'});
+    const list=[{name:getMyNick(),role:'Хост',device:detectDevice()}];
+    for(const entry of clientConns.values())list.push({name:entry.name||'Игрок',role:'Игрок',device:entry.device==='mobile'?'mobile':'pc'});
     teamMembers=list;
     renderTeamBox();
     for(const entry of clientConns.values()){
@@ -1418,7 +1482,7 @@
     peer.on('open',()=>{teamStatus.classList.add('hidden');});
     peer.on('connection',conn=>{
       const pid=conn.peer;
-      const entry={conn,name:'Игрок',creatureId:null};
+      const entry={conn,name:'Игрок',device:'pc',creatureId:null};
       clientConns.set(pid,entry);
       conn.on('open',()=>{
         conn.send({type:'initMap',grid:Terrain.grid.slice()});
@@ -1426,7 +1490,7 @@
       });
       conn.on('data',msg=>{
         if(!msg||typeof msg!=='object')return;
-        if(msg.type==='join'){entry.name=String(msg.name||'Игрок').slice(0,16);broadcastTeam();}
+        if(msg.type==='join'){entry.name=String(msg.name||'Игрок').slice(0,16);entry.device=msg.device==='mobile'?'mobile':'pc';broadcastTeam();}
         else if(msg.type==='name'){entry.name=String(msg.name||'Игрок').slice(0,16);const c=creatures.find(k=>k.id===entry.creatureId);if(c)c.name=entry.name;broadcastTeam();}
         else if(msg.type==='start'){
           const old=creatures.find(k=>k.id===entry.creatureId);
@@ -1443,6 +1507,17 @@
         }else if(msg.type==='evolve'){
           const c=creatures.find(k=>k.id===entry.creatureId&&!k.dead);
           if(c)evolve(c,msg.id);
+        }else if(msg.type==='chat'){
+          const text=String(msg.text||'').trim().slice(0,60);
+          if(text){
+            const senderName=entry.name||'Игрок';
+            addChatMessage(senderName,text);
+            for(const [otherPid,otherEntry] of clientConns.entries()){
+              if(otherPid!==pid&&otherEntry.conn&&otherEntry.conn.open){
+                otherEntry.conn.send({type:'chat',name:senderName,text});
+              }
+            }
+          }
         }
       });
       conn.on('close',()=>{
@@ -1466,11 +1541,12 @@
       hostConn=peer.connect('td-'+code);
       hostConn.on('open',()=>{
         teamStatus.classList.add('hidden');
-        hostConn.send({type:'join',name:getMyNick()});
+        hostConn.send({type:'join',name:getMyNick(),device:detectDevice()});
       });
       hostConn.on('data',msg=>{
         if(!msg||typeof msg!=='object')return;
         if(msg.type==='team'){teamMembers=msg.members||[];renderTeamBox();}
+        else if(msg.type==='chat'){addChatMessage(msg.name,msg.text);}
         else if(msg.type==='initMap'&&msg.grid){
           const arr=msg.grid instanceof Uint8Array?msg.grid:new Uint8Array(msg.grid);
           Terrain.grid.set(arr);Terrain.baseGrid.set(arr);Terrain.chunks.fill(null);Terrain.buildMinimap();
