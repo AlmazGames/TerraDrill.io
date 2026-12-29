@@ -31,7 +31,14 @@
   :root{--font:'UbuntuSans',sans-serif;--bg:rgba(24,22,20,.74);--bd:rgba(255,255,255,.15);--tx:#ffffff}
   *{box-sizing:border-box;user-select:none;-webkit-user-select:none;margin:0;padding:0;font-family:var(--font)}
   html,body{width:100%;height:100%;overflow:hidden;background:#1e1814;font-family:var(--font);font-weight:500;color:var(--tx)}
-  canvas#gameCanvas{display:block;width:100%;height:100%;cursor:crosshair}
+  canvas#gameCanvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
+  #mobileControls{position:fixed;inset:0;pointer-events:none;z-index:16}
+  .joy-zone{position:fixed;width:124px;height:124px;border-radius:50%;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center}
+  #moveJoy{left:22px;bottom:218px}
+  #aimJoy{right:22px;bottom:176px}
+  .joy-base{position:relative;width:108px;height:108px;border-radius:50%;background:rgba(255,255,255,0.12);border:2px solid rgba(255,255,255,0.32);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
+  .joy-stick{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,0.42);border:2px solid rgba(255,255,255,0.72);box-shadow:0 2px 8px rgba(0,0,0,0.35);transform:translate(0px,0px);transition:background 0.1s}
+  .joy-zone.active .joy-stick{background:rgba(255,255,255,0.68)}
   .hud-layer{position:fixed;inset:0;pointer-events:none;z-index:10}
   .hidden{display:none!important}
   #topLeft{position:fixed;top:14px;left:14px;display:flex;flex-direction:column;gap:9px;z-index:14;pointer-events:none}
@@ -143,6 +150,10 @@
       <span>Место: <b id="rankText">#1</b></span>
     </div>
     <div id="controlsHint">ЛКМ — огонь • Пробел — форсаж • E — автоогонь • 1–6 — прокачка</div>
+  </div>
+  <div id="mobileControls" class="hidden">
+    <div id="moveJoy" class="joy-zone"><div class="joy-base"><div class="joy-stick"></div></div></div>
+    <div id="aimJoy" class="joy-zone"><div class="joy-base"><div class="joy-stick"></div></div></div>
   </div>
 </div>
 
@@ -486,12 +497,15 @@
   const isAlly=(a,b)=>!!(a&&b&&a.teamId&&b.teamId&&a.teamId===b.teamId);
   let creatures=[],player=null,oreVeins=[],orbs=[],bullets=[],particles=[],texts=[],botRespawns=[],spectateId=null;
   const camera={x:0,y:0,zoom:1,shake:0};
-  const input={mx:viewW/2,my:viewH/2,wx:0,wy:0,lmb:false,space:false};
+  const input={mx:viewW/2,my:viewH/2,wx:0,wy:0,lmb:false,space:false,moveActive:false,moveAngle:0,aimActive:false,aimAngle:0};
 
   const getMaxHp=c=>Math.round(110+(c.level-1)*14+c.stats.hp*42+CLASSES[c.classId].tier*45);
   const getTargetSegs=c=>clamp(MIN_SEGMENTS+1+Math.floor(Math.max(0,c.mass-100)/85)+Math.floor(c.stats.hp*.9),MIN_SEGMENTS,MAX_SEGMENTS);
   const getHeadR=c=>19.5+CLASSES[c.classId].tier*2.5+Math.min(c.level*.22,5.5)+Math.min((c.mass-100)/1800,4);
   const getSegR=(c,i,t)=>i===0?c.headR:i>=t-3?c.headR*(.44+(t-i)*.13):c.headR*(.86+Math.sin(i*.55)*.03);
+  const getSegMaxHp=(c,i,t)=>{if(i<3)return c.maxHp;const denom=Math.max(1,t-1-3);const ratio=clamp((i-3)/denom,0,1);return Math.max(18,Math.round(c.maxHp*(0.55-0.35*ratio)));};
+  const initSegHp=(c,sg,i,t)=>{const m=getSegMaxHp(c,i,t);sg.maxHp=m;sg.hp=m;sg.lastDmg=-10;sg.flash=0;};
+  const syncCoreAndSegMaxHp=(c,healDelta=0)=>{const t=c.segments.length;for(let i=0;i<t;i++){const sg=c.segments[i];const om=sg.maxHp||getSegMaxHp(c,i,t);const nm=getSegMaxHp(c,i,t);sg.maxHp=nm;if(typeof sg.hp!=='number')sg.hp=nm;else if(nm>om)sg.hp=Math.min(nm,sg.hp+(nm-om)+healDelta);else sg.hp=Math.min(nm,sg.hp);if(typeof sg.lastDmg!=='number')sg.lastDmg=-10;if(typeof sg.flash!=='number')sg.flash=0;}};
   const getVision=c=>560/CLASSES[c.classId].zoom;
 
   function findSafeSpawn(minC=320,minE=430){
@@ -516,7 +530,7 @@
     };
     c.maxHp=getMaxHp(c);c.hp=c.maxHp;c.headR=getHeadR(c);
     const n=getTargetSegs(c);
-    for(let i=0;i<n;i++)c.segments.push({x:c.x-Math.cos(ang)*i*c.headR,y:c.y-Math.sin(ang)*i*c.headR,r:getSegR(c,i,n),angle:ang,turretAngle:ang,reload:randRange(.2,.8),recoil:0,alt:0});
+    for(let i=0;i<n;i++){const sg={x:c.x-Math.cos(ang)*i*c.headR,y:c.y-Math.sin(ang)*i*c.headR,r:getSegR(c,i,n),angle:ang,turretAngle:ang,reload:randRange(.2,.8),recoil:0,alt:0};initSegHp(c,sg,i,n);c.segments.push(sg);}
     Terrain.carve(c.x,c.y,c.headR*2.4,false);
     creatures.push(c);return c;
   }
@@ -559,7 +573,7 @@
     c.xp+=xpAmt;let lv=false;
     while(c.xp>=c.xpNeeded&&c.level<45){c.xp-=c.xpNeeded;c.level++;c.xpNeeded=xpForNextLevel(c.level);if(c.level<=36)c.skillPoints++;lv=true;}
     if(lv){
-      const om=c.maxHp;c.maxHp=getMaxHp(c);c.hp=Math.min(c.maxHp,c.hp+(c.maxHp-om)+18);c.headR=getHeadR(c);
+      const om=c.maxHp;c.maxHp=getMaxHp(c);c.hp=Math.min(c.maxHp,c.hp+(c.maxHp-om)+18);c.headR=getHeadR(c);syncCoreAndSegMaxHp(c,18);
       if(c.isPlayer&&gameMode==='playing'){spawnText(c.x,c.y-c.headR-14,`УР. ${c.level}!`,'#ffe270',18);spawnBurst(c.x,c.y,'#ffe270',14,70,210,6);updateEvoUI();}
     }
   }
@@ -568,7 +582,7 @@
     if(netRole==='client'&&c===player){if(hostConn&&hostConn.open)hostConn.send({type:'upgrade',key});return false;}
     if(!c||c.dead||c.skillPoints<=0||c.stats[key]>=MAX_STAT_LVL)return false;
     c.stats[key]++;c.skillPoints--;
-    if(key==='hp'){const om=c.maxHp;c.maxHp=getMaxHp(c);c.hp=Math.min(c.maxHp,c.hp+(c.maxHp-om)+25);}
+    if(key==='hp'){const om=c.maxHp;c.maxHp=getMaxHp(c);c.hp=Math.min(c.maxHp,c.hp+(c.maxHp-om)+25);syncCoreAndSegMaxHp(c,25);}
     if(c.isPlayer){updateUpgradeUI();}
     return true;
   }
@@ -576,7 +590,7 @@
   function evolve(c,nid){
     if(netRole==='client'&&c===player){if(hostConn&&hostConn.open)hostConn.send({type:'evolve',id:nid});return;}
     if(!c||c.dead||!CLASSES[nid]||!CLASSES[c.classId].evolvesTo.includes(nid))return;
-    c.classId=nid;c.maxHp=getMaxHp(c);c.hp=c.maxHp;c.headR=getHeadR(c);
+    c.classId=nid;c.maxHp=getMaxHp(c);c.hp=c.maxHp;c.headR=getHeadR(c);syncCoreAndSegMaxHp(c,c.maxHp);for(let i=0;i<c.segments.length;i++)c.segments[i].hp=c.segments[i].maxHp;
     const nc=CLASSES[nid];
     spawnBurst(c.x,c.y,'#ffe066',24,90,280,8);
     if(c.isPlayer&&gameMode==='playing'){camera.shake=Math.max(camera.shake,7);spawnText(c.x,c.y-c.headR-22,`${nc.name}!`,'#ffe270',22);updateEvoUI();}
@@ -601,11 +615,52 @@
     else{botRespawns.push(randRange(2.8,5));if(spectateId===v.id)spectateId=null;}
   }
 
-  function applyDmg(v,amt,att,isDrill){
+  function severTail(v,segIdx,att){
+    if(v.dead||segIdx<3||segIdx>=v.segments.length)return;
+    const severed=v.segments.slice(segIdx);
+    const totalBefore=v.segments.length;
+    v.segments.length=segIdx;
+    const massPerSeg=Math.max(18,(v.mass-100)/Math.max(1,totalBefore-MIN_SEGMENTS));
+    const massLoss=severed.length*massPerSeg*0.92;
+    v.mass=Math.max(100,v.mass-massLoss);
+    for(let k=0;k<severed.length;k++){
+      const s=severed[k];
+      const orbVal=clamp(massPerSeg*0.65,12,48);
+      spawnOrb(s.x+randRange(-12,12),s.y+randRange(-12,12),orbVal,k%2===0?'#ffe066':v.highlight,clamp(6+Math.sqrt(orbVal)*0.65,6,13));
+      spawnBurst(s.x,s.y,v.color,6,50,190,6);
+    }
+    const cutSeg=severed[0];
+    spawnBurst(cutSeg.x,cutSeg.y,'#ffae42',12,70,240,7.5);
+    if(att&&!att.dead&&att.id!==v.id){
+      const bxp=15+severed.length*14;
+      grantXP(att,bxp,0);
+      if(att.isPlayer){
+        spawnText(cutSeg.x,cutSeg.y-18,`ОТСЕЧЕН ХВОСТ! (+${bxp} XP)`,'#ffd447',15);
+        camera.shake=Math.max(camera.shake,5);
+      }
+    }else if(v.isPlayer){
+      spawnText(cutSeg.x,cutSeg.y-18,`ХВОСТ ОТСЕЧЁН!`,'#ff6b6b',15);
+      camera.shake=Math.max(camera.shake,6);
+    }
+    syncCoreAndSegMaxHp(v,0);
+  }
+
+  function applyDmg(v,amt,att,isDrill,segIdx=0){
     if(v.dead||v.invuln>0)return;
-    v.hp-=amt*CLASSES[v.classId].armorMult;v.flash=.14;v.lastDmg=worldTime;
+    const dmg=amt*CLASSES[v.classId].armorMult;
+    const tot=v.segments.length;
+    const idx=clamp(segIdx,0,tot-1);
+    const sg=v.segments[idx];
     if(isDrill&&att&&att.isPlayer)camera.shake=Math.max(camera.shake,2.5);
-    if(v.hp<=0)killCreature(v,att);
+    if(idx<3){
+      v.hp-=dmg;v.flash=.14;v.lastDmg=worldTime;
+      if(sg){if(typeof sg.maxHp!=='number')initSegHp(v,sg,idx,tot);sg.hp=Math.max(0,sg.hp-dmg);sg.lastDmg=worldTime;sg.flash=.16;}
+      if(v.hp<=0||(sg&&sg.hp<=0))killCreature(v,att);
+    }else if(sg){
+      if(typeof sg.maxHp!=='number')initSegHp(v,sg,idx,tot);
+      sg.hp-=dmg;sg.lastDmg=worldTime;sg.flash=.18;
+      if(sg.hp<=0)severTail(v,idx,att);
+    }
   }
 
   function fireBullet(owner,x,y,ang,kind,ds=1){
@@ -719,8 +774,18 @@
       if(c.invuln>0)c.invuln-=dt;if(c.flash>0)c.flash-=dt;if(c.recoil>0)c.recoil=Math.max(0,c.recoil-dt*28);
       if(worldTime-c.lastDmg>3&&c.hp<c.maxHp)c.hp=Math.min(c.maxHp,c.hp+(5.5+c.stats.hp*2.4+c.level*.35)*dt);
 
-      if(c.isPlayer&&gameMode==='playing'){const dx=input.wx-c.x,dy=input.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);c.boosting=input.space&&c.mass>115;}
-      else if(c.remotePeerId&&c.remoteInput){const ri=c.remoteInput;const dx=ri.wx-c.x,dy=ri.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);c.boosting=!!ri.space&&c.mass>115;}
+      if(c.isPlayer&&gameMode==='playing'){
+        if(input.moveActive){c.targetAngle=input.moveAngle;}
+        else{const dx=input.wx-c.x,dy=input.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);}
+        if(input.aimActive){input.wx=c.x+Math.cos(input.aimAngle)*260;input.wy=c.y+Math.sin(input.aimAngle)*260;}
+        c.boosting=input.space&&c.mass>115;
+      }
+      else if(c.remotePeerId&&c.remoteInput){
+        const ri=c.remoteInput;
+        if(ri.moveActive){c.targetAngle=ri.moveAngle;}
+        else{const dx=ri.wx-c.x,dy=ri.wy-c.y;if(dx*dx+dy*dy>16)c.targetAngle=Math.atan2(dy,dx);}
+        c.boosting=!!ri.space&&c.mass>115;
+      }
       else{updateBotAI(c,dt);c.boosting=c.aiBoost&&c.mass>125;}
 
       c.angle=lerpAngle(c.angle,c.targetAngle,Math.min(1,dt*(c.boosting?5.6:4.8)));
@@ -750,7 +815,7 @@
       if(dug>0){c.dug+=dug;grantXP(c,dug*(res.maxType===3?6.5:res.maxType===2?4.2:2.1),dug*(res.maxType===3?2.4:res.maxType===2?1.5:.85));}
 
       const tSegs=getTargetSegs(c);
-      while(c.segments.length<tSegs){const tl=c.segments[c.segments.length-1];c.segments.push({x:tl.x,y:tl.y,r:getSegR(c,c.segments.length,tSegs),angle:tl.angle,turretAngle:tl.angle,reload:randRange(.2,.8),recoil:0,alt:0});}
+      while(c.segments.length<tSegs){const tl=c.segments[c.segments.length-1];const ni=c.segments.length;const nsg={x:tl.x,y:tl.y,r:getSegR(c,ni,tSegs),angle:tl.angle,turretAngle:tl.angle,reload:randRange(.2,.8),recoil:0,alt:0};initSegHp(c,nsg,ni,tSegs);c.segments.push(nsg);}
       while(c.segments.length>tSegs&&c.segments.length>MIN_SEGMENTS)c.segments.pop();
 
       c.segments[0].x=c.x;c.segments[0].y=c.y;c.segments[0].r=c.headR;c.segments[0].angle=c.angle;
@@ -761,6 +826,8 @@
         const sd=(pr.r+sg.r)*.57,dx=sg.x-pr.x,dy=sg.y-pr.y,d=Math.hypot(dx,dy)||.001;
         if(d>sd*.96){sg.x=pr.x+(dx/d)*sd;sg.y=pr.y+(dy/d)*sd;sg.angle=Math.atan2(pr.y-sg.y,pr.x-sg.x);}
         if(sg.recoil>0)sg.recoil=Math.max(0,sg.recoil-dt*24);
+        if(sg.flash>0)sg.flash=Math.max(0,sg.flash-dt);
+        if(worldTime-(sg.lastDmg??-10)>3&&sg.hp<sg.maxHp)sg.hp=Math.min(sg.maxHp,sg.hp+(4.5+c.stats.hp*1.8+c.level*0.25)*dt);
         if(sg.x-sg.r<mnX)mnX=sg.x-sg.r;if(sg.x+sg.r>mxX)mxX=sg.x+sg.r;
         if(sg.y-sg.r<mnY)mnY=sg.y-sg.r;if(sg.y+sg.r>mxY)mxY=sg.y+sg.r;
       }
@@ -838,8 +905,8 @@
         for(let s=0;s<b.segments.length;s++){
           const sg=b.segments[s],hr=a.headR*.92+sg.r*.85;
           if(distSq(ax,ay,sg.x,sg.y)<hr*hr){
-            applyDmg(b,48*aPow*dt*(s===0?1.15:1.3),a,true);
-            applyDmg(a,(36*bPow/Math.max(.75,aPow*.65))*dt*(s===0?1.15:.82),b,false);
+            applyDmg(b,48*aPow*dt*(s===0?1.15:1.3),a,true,s);
+            applyDmg(a,(36*bPow/Math.max(.75,aPow*.65))*dt*(s===0?1.15:.82),b,false,0);
             if(aPow>bPow*1.12&&b.mass>110&&s>1&&Math.random()<dt*7){b.mass=Math.max(100,b.mass-16);spawnOrb(sg.x+randRange(-12,12),sg.y+randRange(-12,12),11,b.highlight,6.2);}
             const d=dist(a.x,a.y,sg.x,sg.y)||1,nx=(a.x-sg.x)/d,ny=(a.y-sg.y)/d;
             a.x+=nx*105*dt;a.y+=ny*105*dt;if(s===0){b.x-=nx*105*dt;b.y-=ny*105*dt;}
@@ -860,7 +927,7 @@
       for(const c of creatures){
         if(c.dead||c.id===b.ownerId||(owner&&isAlly(owner,c))||(b.hitIds&&b.hitIds.has(c.id)))continue;
         if(b.x+b.radius<c.minX||b.x-b.radius>c.maxX||b.y+b.radius<c.minY||b.y-b.radius>c.maxY)continue;
-        for(let s=0;s<c.segments.length;s++){const sg=c.segments[s];if(distSq(b.x,b.y,sg.x,sg.y)<=(b.radius+sg.r)**2){applyDmg(c,b.damage*(s===0?1.15:.88),owner,false);if(b.hitIds)b.hitIds.add(c.id);if(--b.pierce<=0){bullets.splice(i,1);rem=true;}break;}}
+        for(let s=0;s<c.segments.length;s++){const sg=c.segments[s];if(distSq(b.x,b.y,sg.x,sg.y)<=(b.radius+sg.r)**2){applyDmg(c,b.damage*(s===0?1.15:.88),owner,false,s);if(b.hitIds)b.hitIds.add(c.id);if(--b.pierce<=0){bullets.splice(i,1);rem=true;}break;}}
         if(rem)break;
       }
     }
@@ -1017,8 +1084,14 @@
       if(c.boosting){ctx.globalAlpha=.22;ctx.fillStyle=c.highlight;for(let s=tot-1;s>=0;s-=2){ctx.beginPath();ctx.arc(c.segments[s].x,c.segments[s].y,c.segments[s].r*1.3,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
       for(let s=tot-1;s>=1;s--){
         const sg=c.segments[s];
-        ctx.beginPath();ctx.arc(sg.x,sg.y,sg.r,0,Math.PI*2);ctx.fillStyle=s%2?shadeHex(c.color,-8):fill;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=c.outline;ctx.stroke();
-        if(s%cls.turretInterval===0){ctx.save();ctx.translate(sg.x,sg.y);drawSegTurret(ctx,c.classId,sg.r,sg.recoil,fill,c.outline,sg.turretAngle);ctx.restore();}
+        const segFill=sg.flash>0?'#ff9999':(s%2?shadeHex(c.color,-8):fill);
+        ctx.beginPath();ctx.arc(sg.x,sg.y,sg.r,0,Math.PI*2);ctx.fillStyle=segFill;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=c.outline;ctx.stroke();
+        if(s%cls.turretInterval===0){ctx.save();ctx.translate(sg.x,sg.y);drawSegTurret(ctx,c.classId,sg.r,sg.recoil,segFill,c.outline,sg.turretAngle);ctx.restore();}
+        if(s>=3&&typeof sg.maxHp==='number'&&sg.hp<sg.maxHp){
+          const bw=Math.max(18,sg.r*1.65),rat=clamp(sg.hp/sg.maxHp,0,1);
+          ctx.fillStyle='rgba(15,15,15,.78)';ctx.fillRect(sg.x-bw/2-1,sg.y+sg.r+4,bw+2,5);
+          ctx.fillStyle=rat>.5?'#5fe062':rat>.25?'#f5c738':'#f05656';ctx.fillRect(sg.x-bw/2,sg.y+sg.r+5,bw*rat,3);
+        }
       }
       ctx.save();ctx.translate(c.x,c.y);
       ctx.save();ctx.rotate(c.angle);drawDrills(ctx,c.classId,c.headR,c.drillPhase);ctx.restore();
@@ -1193,7 +1266,7 @@
   }
   addEventListener('resize',resize);
   canvas.addEventListener('mousemove',e=>{input.mx=e.clientX;input.my=e.clientY;});
-  function sendClientInputNow(){if(netRole==='client'&&gameMode==='playing'&&hostConn&&hostConn.open){netInputAccum=0;hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire});}}
+  function sendClientInputNow(){if(netRole==='client'&&gameMode==='playing'&&hostConn&&hostConn.open){netInputAccum=0;hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire,moveActive:input.moveActive,moveAngle:input.moveAngle});}}
   canvas.addEventListener('mousedown',e=>{if(e.button===0){input.lmb=true;sendClientInputNow();}});
   addEventListener('mouseup',e=>{if(e.button===0){input.lmb=false;sendClientInputNow();}});
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
@@ -1224,6 +1297,7 @@
       xp:c.xp,xpNeeded:c.xpNeeded,mass:c.mass,peakMass:c.peakMass,kills:c.kills,
       skillPoints:c.skillPoints,stats:c.stats,boosting:c.boosting,flash:c.flash,
       segments:c.segments.map(s=>({x:s.x,y:s.y,r:s.r,angle:s.angle,turretAngle:s.turretAngle,recoil:s.recoil})),
+      segHp:c.segments.map(s=>[Math.round(s.hp||0),Math.round(s.maxHp||1),s.flash>0?1:0]),
       dead:c.dead
     }));
     const msg={type:'state',creatures:cs,orbs:orbs.map(o=>({x:o.x,y:o.y,r:o.r,color:o.color,pulse:o.pulse})),bullets:bullets.map(b=>({x:b.x,y:b.y,radius:b.radius,color:b.color,outline:b.outline})),oreVeins:oreVeins.map(v=>({id:v.id,type:v.type,x:v.x,y:v.y,r:v.r,hp:v.hp,maxHp:v.maxHp,hasAura:v.hasAura,isRainbow:v.isRainbow,angle:v.angle,flash:v.flash,po:v.po,rainbowPhase:v.rainbowPhase})),worldTime};
@@ -1265,12 +1339,17 @@
       const tz=bs*CLASSES[tgt.classId].zoom/(1+Math.min(Math.max(0,tgt.mass-100),6000)/14000)*(gameMode==='menu'?.92:1);
       camera.zoom=lerp(camera.zoom,tz,Math.min(1,dt*4));
     }
-    input.wx=camera.x+(input.mx-viewW/2)/camera.zoom;
-    input.wy=camera.y+(input.my-viewH/2)/camera.zoom;
+    if(input.aimActive&&player&&!player.dead){
+      input.wx=player.x+Math.cos(input.aimAngle)*260;
+      input.wy=player.y+Math.sin(input.aimAngle)*260;
+    }else{
+      input.wx=camera.x+(input.mx-viewW/2)/camera.zoom;
+      input.wy=camera.y+(input.my-viewH/2)/camera.zoom;
+    }
     netInputAccum+=dt;
     if(gameMode==='playing'&&hostConn&&hostConn.open&&netInputAccum>=0.2){
       netInputAccum=0;
-      hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire});
+      hostConn.send({type:'input',wx:input.wx,wy:input.wy,lmb:input.lmb,space:input.space,autoFire,moveActive:input.moveActive,moveAngle:input.moveAngle});
     }
   }
 
@@ -1357,7 +1436,7 @@
           conn.send({type:'spawned',id:nc.id});
         }else if(msg.type==='input'){
           const c=creatures.find(k=>k.id===entry.creatureId&&!k.dead);
-          if(c)c.remoteInput={wx:msg.wx,wy:msg.wy,lmb:!!msg.lmb,space:!!msg.space,autoFire:!!msg.autoFire};
+          if(c)c.remoteInput={wx:msg.wx,wy:msg.wy,lmb:!!msg.lmb,space:!!msg.space,autoFire:!!msg.autoFire,moveActive:!!msg.moveActive,moveAngle:Number(msg.moveAngle)||0};
         }else if(msg.type==='upgrade'){
           const c=creatures.find(k=>k.id===entry.creatureId&&!k.dead);
           if(c)upgradeStat(c,msg.key);
@@ -1429,7 +1508,7 @@
               loc.flash=rc.flash;loc.dead=rc.dead;loc.isPlayer=rc.id===myRemoteId;
               while(loc.segments.length<rc.segments.length)loc.segments.push({...rc.segments[loc.segments.length]});
               while(loc.segments.length>rc.segments.length)loc.segments.pop();
-              for(let s=0;s<loc.segments.length;s++){loc.segments[s].r=rc.segments[s].r;loc.segments[s].recoil=rc.segments[s].recoil;}
+              for(let s=0;s<loc.segments.length;s++){loc.segments[s].r=rc.segments[s].r;loc.segments[s].recoil=rc.segments[s].recoil;if(rc.segHp&&rc.segHp[s]){loc.segments[s].hp=rc.segHp[s][0];loc.segments[s].maxHp=rc.segHp[s][1];loc.segments[s].flash=rc.segHp[s][2]?0.12:0;}}
             }
             next.push(loc);
             if(loc.id===myRemoteId)player=loc;
@@ -1451,6 +1530,150 @@
   });
   const urlTeam=new URLSearchParams(location.search).get('team');
   if(urlTeam)setupClient(urlTeam.trim());
+
+  // --- Mobile Multitouch Controls (2 joysticks + tap to boost) ---
+  const mobileControlsEl = document.getElementById('mobileControls');
+  const moveJoyEl = document.getElementById('moveJoy');
+  const aimJoyEl = document.getElementById('aimJoy');
+  const moveStickEl = moveJoyEl ? moveJoyEl.querySelector('.joy-stick') : null;
+  const aimStickEl = aimJoyEl ? aimJoyEl.querySelector('.joy-stick') : null;
+  const JOY_MAX_R = 40;
+  const JOY_DEAD = 8;
+  let isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  let moveTouchId = null, aimTouchId = null, boostTouchId = null;
+
+  function enableMobileControls() {
+    if (!isTouchDevice) isTouchDevice = true;
+    if (mobileControlsEl && mobileControlsEl.classList.contains('hidden')) {
+      mobileControlsEl.classList.remove('hidden');
+    }
+  }
+  if (isTouchDevice) enableMobileControls();
+
+  function isHudTarget(target) {
+    return !!(target && target.closest && target.closest('#upgradePanel, #evoPanel, #autoFirePill, #leaderboard, #minimapWrap, .overlay-screen, #teamWrap'));
+  }
+
+  function updateJoystick(joyEl, stickEl, cx, cy, touchX, touchY, isMove) {
+    const dx = touchX - cx;
+    const dy = touchY - cy;
+    const d = Math.hypot(dx, dy);
+    const clamped = Math.min(d, JOY_MAX_R);
+    const ang = d > 0.001 ? Math.atan2(dy, dx) : 0;
+    const sx = Math.cos(ang) * clamped;
+    const sy = Math.sin(ang) * clamped;
+    if (stickEl) stickEl.style.transform = `translate(${sx}px, ${sy}px)`;
+    const active = d >= JOY_DEAD;
+    if (isMove) {
+      input.moveActive = active;
+      if (active) input.moveAngle = ang;
+    } else {
+      input.aimActive = active;
+      if (active) {
+        input.aimAngle = ang;
+        input.lmb = true;
+      } else {
+        input.lmb = false;
+      }
+    }
+  }
+
+  function resetJoystick(joyEl, stickEl, isMove) {
+    if (joyEl) joyEl.classList.remove('active');
+    if (stickEl) stickEl.style.transform = 'translate(0px, 0px)';
+    if (isMove) {
+      moveTouchId = null;
+      input.moveActive = false;
+    } else {
+      aimTouchId = null;
+      input.aimActive = false;
+      input.lmb = false;
+    }
+  }
+
+  function isPointInEl(el, x, y, pad = 16) {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+  }
+
+  function getElCenter(el) {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  document.addEventListener('touchstart', (e) => {
+    enableMobileControls();
+    if (gameMode !== 'playing') return;
+    let changed = false;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (isHudTarget(t.target)) continue;
+      e.preventDefault();
+      if (moveTouchId === null && isPointInEl(moveJoyEl, t.clientX, t.clientY)) {
+        moveTouchId = t.identifier;
+        moveJoyEl.classList.add('active');
+        const c = getElCenter(moveJoyEl);
+        updateJoystick(moveJoyEl, moveStickEl, c.x, c.y, t.clientX, t.clientY, true);
+        changed = true;
+      } else if (aimTouchId === null && isPointInEl(aimJoyEl, t.clientX, t.clientY)) {
+        aimTouchId = t.identifier;
+        aimJoyEl.classList.add('active');
+        const c = getElCenter(aimJoyEl);
+        updateJoystick(aimJoyEl, aimStickEl, c.x, c.y, t.clientX, t.clientY, false);
+        changed = true;
+      } else if (boostTouchId === null) {
+        boostTouchId = t.identifier;
+        input.space = true;
+        changed = true;
+      }
+    }
+    if (changed) sendClientInputNow();
+  }, { passive: false });
+
+  document.addEventListener('touchmove', (e) => {
+    if (gameMode !== 'playing') return;
+    let handled = false;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === moveTouchId) {
+        const c = getElCenter(moveJoyEl);
+        updateJoystick(moveJoyEl, moveStickEl, c.x, c.y, t.clientX, t.clientY, true);
+        handled = true;
+      } else if (t.identifier === aimTouchId) {
+        const c = getElCenter(aimJoyEl);
+        updateJoystick(aimJoyEl, aimStickEl, c.x, c.y, t.clientX, t.clientY, false);
+        handled = true;
+      } else if (t.identifier === boostTouchId) {
+        handled = true;
+      }
+    }
+    if (handled) {
+      e.preventDefault();
+      sendClientInputNow();
+    }
+  }, { passive: false });
+
+  function handleTouchEnd(e) {
+    let changed = false;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === moveTouchId) {
+        resetJoystick(moveJoyEl, moveStickEl, true);
+        changed = true;
+      } else if (t.identifier === aimTouchId) {
+        resetJoystick(aimJoyEl, aimStickEl, false);
+        changed = true;
+      } else if (t.identifier === boostTouchId) {
+        boostTouchId = null;
+        input.space = false;
+        changed = true;
+      }
+    }
+    if (changed) sendClientInputNow();
+  }
+  document.addEventListener('touchend', handleTouchEnd, { passive: false });
+  document.addEventListener('touchcancel', handleTouchEnd, { passive: false });
 
   resize();
   initWorld();
