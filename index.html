@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>TERRADRILL.IO — Slither + DigDig + Diep</title>
+<title>TERRADRILL.IO</title>
 <style>
   @font-face {
     font-family: 'UbuntuSans';
@@ -27,7 +27,7 @@
     font-display: swap;
   }
 
-  :root{--font:'UbuntuSans',sans-serif;--bg:rgba(24,22,20,.74);--bd:rgba(255,255,255,.15);--tx:#f4f2ec}
+  :root{--font:'UbuntuSans',sans-serif;--bg:rgba(24,22,20,.74);--bd:rgba(255,255,255,.15);--tx:#ffffff}
   *{box-sizing:border-box;user-select:none;-webkit-user-select:none;margin:0;padding:0;font-family:var(--font)}
   html,body{width:100%;height:100%;overflow:hidden;background:#1e1814;font-family:var(--font);font-weight:500;color:var(--tx)}
   canvas#gameCanvas{display:block;width:100%;height:100%;cursor:crosshair}
@@ -35,67 +35,67 @@
   .hidden{display:none!important}
   #topLeft{position:fixed;top:14px;left:14px;display:flex;flex-direction:column;gap:9px;z-index:14;pointer-events:none}
   .top-badges{display:flex;align-items:center;gap:8px;pointer-events:auto}
-  .mini-pill{height:34px;padding:0 11px;border-radius:9px;border:2px solid var(--bd);background:var(--bg);backdrop-filter:blur(4px);font-size:12px;font-weight:500;color:rgba(244,242,236,.72);display:flex;align-items:center;gap:6px}
+  .mini-pill{height:32px;padding:0 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88);font-size:12px;font-weight:500;color:#ffffff;display:flex;align-items:center;gap:6px}
   .mini-pill b{color:#fff;font-weight:700}
   .autofire-on b{color:#67eb7a}.autofire-off b{color:#ff7373}
   #evoPanel{display:flex;flex-direction:column;gap:6px;pointer-events:auto}
-  .evo-banner{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:#ffe270;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+  .evo-banner{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:#ffe270;}
   .evo-cards{display:flex;gap:9px;flex-wrap:wrap}
-  .evo-card{width:128px;padding:7px 7px 8px;border-radius:12px;background:rgba(24,24,28,.88);border:2px solid rgba(255,215,90,.6);box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;backdrop-filter:blur(4px);transition:.14s}
-  .evo-card:hover{transform:translateY(-3px) scale(1.03);border-color:#ffe05c;background:rgba(36,40,48,.96)}
+  .evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .evo-card:hover{border-color:#ffd447;background:rgba(36,38,44,.96)}
   .evo-card canvas{width:92px;height:72px;border-radius:8px;background:rgba(0,0,0,.28)}
   .evo-name{font-size:12.5px;font-weight:700;color:#fff;text-align:center}
   .evo-desc{font-size:9.8px;font-weight:500;line-height:1.22;color:rgba(240,240,240,.78);text-align:center}
   #topRight{position:fixed;top:14px;right:14px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;z-index:12}
-  #leaderboard{width:208px;padding:9px 10px 10px;border-radius:12px;border:2px solid var(--bd);background:var(--bg);backdrop-filter:blur(4px)}
+  #leaderboard{width:208px;padding:9px 10px 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88)}
   .lb-title{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,255,255,.88);text-align:center;margin-bottom:6px}
-  .lb-row{position:relative;height:21px;border-radius:11px;background:rgba(0,0,0,.44);overflow:hidden;margin-bottom:4px;border:1px solid rgba(255,255,255,.08)}
+  .lb-row{position:relative;height:21px;border-radius:2px;background:rgba(0,0,0,.5);overflow:hidden;margin-bottom:4px;border:1px solid #3c3e42}
   .lb-row:last-child{margin-bottom:0}
-  .lb-bar{position:absolute;left:0;top:0;bottom:0;border-radius:11px;transition:width .22s;opacity:.88}
-  .lb-text{position:relative;z-index:1;height:100%;padding:0 8px;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.85)}
+  .lb-bar{position:absolute;left:0;top:0;bottom:0;border-radius:1px;transition:width .22s;opacity:.88}
+  .lb-text{position:relative;z-index:1;height:100%;padding:0 8px;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:#fff;}
   .lb-name{max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lb-row.is-player{border-color:rgba(82,224,255,.85)}
-  #minimapWrap{width:146px;height:146px;border-radius:50%;padding:4px;background:var(--bg);border:2px solid rgba(255,255,255,.22);box-shadow:0 6px 20px rgba(0,0,0,.45)}
+  #minimapWrap{width:146px;height:146px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e}
   #minimapCanvas{width:100%;height:100%;border-radius:50%;display:block}
   #upgradePanel{position:fixed;left:14px;bottom:14px;width:244px;display:flex;flex-direction:column;gap:5px;z-index:13;pointer-events:auto}
-  #skillPointsBadge{align-self:flex-end;padding:3px 10px;border-radius:999px;background:rgba(255,206,61,.95);color:#1f1a10;font-size:11.5px;font-weight:700;box-shadow:0 3px 10px rgba(0,0,0,.4)}
-  .stat-row{position:relative;height:24px;border-radius:12px;background:rgba(20,19,18,.8);border:2px solid rgba(255,255,255,.14);display:flex;align-items:center;overflow:hidden;cursor:pointer;transition:.12s}
+  #skillPointsBadge{align-self:flex-end;padding:3px 10px;border-radius:2px;background:#ffd447;color:#161618;font-size:11.5px;font-weight:700;border:2px solid #b59220}
+  .stat-row{position:relative;height:24px;border-radius:2px;background:rgba(24,24,26,.88);border:2px solid #55585e;display:flex;align-items:center;overflow:hidden;cursor:pointer}
   .stat-row.disabled{opacity:.72;cursor:default}
   .stat-row.can-buy:hover{border-color:rgba(255,255,255,.7);transform:translateX(3px)}
   .stat-pips{position:absolute;inset:0;display:flex;padding:2px;gap:2px}
-  .stat-pip{flex:1;height:100%;border-radius:8px;background:rgba(255,255,255,.08)}
-  .stat-content{position:relative;z-index:2;width:100%;padding:0 7px 0 8px;display:flex;align-items:center;justify-content:space-between;font-size:10.8px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95);pointer-events:none}
+  .stat-pip{flex:1;height:100%;border-radius:1px;background:rgba(255,255,255,.08)}
+  .stat-content{position:relative;z-index:2;width:100%;padding:0 7px 0 8px;display:flex;align-items:center;justify-content:space-between;font-size:10.8px;font-weight:700;color:#fff;pointer-events:none}
   .stat-label-wrap{display:flex;align-items:center;gap:6px}
   .stat-key{width:15px;height:15px;border-radius:4px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700}
   .stat-plus{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:rgba(255,255,255,.35);background:rgba(0,0,0,.32)}
   .stat-row.can-buy .stat-plus{color:#161616;background:rgba(255,255,255,.94)}
   #bottomHud{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(400px,calc(100vw - 530px));min-width:260px;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:12}
-  #classTitle{font-size:18px;font-weight:700;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.85);display:flex;align-items:center;gap:9px}
-  #classTierPill{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(36,168,230,.9);border:1.5px solid rgba(255,255,255,.35);color:#fff;text-transform:uppercase}
-  #xpBarOuter{position:relative;width:100%;height:22px;border-radius:12px;background:rgba(18,17,16,.84);border:2.5px solid rgba(255,255,255,.2);overflow:hidden}
-  #xpBarFill{height:100%;width:0%;border-radius:10px;background:linear-gradient(90deg,#e5b734 0%,#ffe066 100%);transition:width .16s ease-out}
-  #xpBarText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95)}
-  #subStatsRow{display:flex;gap:13px;font-size:12px;font-weight:500;color:rgba(244,242,236,.88);text-shadow:0 1px 4px rgba(0,0,0,.9)}
+  #classTitle{font-size:18px;font-weight:700;color:#fff;display:flex;align-items:center;gap:9px}
+  #classTierPill{font-size:10px;font-weight:700;padding:2px 8px;border-radius:2px;background:#249ed6;border:1.5px solid #55585e;color:#ffffff;text-transform:uppercase}
+  #xpBarOuter{position:relative;width:100%;height:22px;border-radius:2px;background:rgba(20,20,22,.9);border:2px solid #55585e;overflow:hidden}
+  #xpBarFill{height:100%;width:0%;border-radius:1px;background:#e5b734;transition:width .16s ease-out}
+  #xpBarText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;}
+  #subStatsRow{display:flex;gap:13px;font-size:12px;font-weight:500;color:#ffffff;}
   #subStatsRow b{color:#fff;font-weight:700}
-  #controlsHint{font-size:10.5px;font-weight:500;color:rgba(244,242,236,.58);text-shadow:0 1px 3px rgba(0,0,0,.85);text-align:center}
-  .overlay-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(24,19,15,.30) 0%,rgba(16,13,10,.68) 100%);backdrop-filter:blur(2.5px);z-index:30;pointer-events:auto}
-  .menu-card{width:min(430px,calc(100vw - 32px));padding:30px 28px 24px;border-radius:20px;background:rgba(24,22,20,.84);border:2.5px solid rgba(255,255,255,.18);box-shadow:0 20px 55px rgba(0,0,0,.65);display:flex;flex-direction:column;align-items:center;gap:15px;text-align:center}
-  .game-logo{font-size:40px;font-weight:700;letter-spacing:1px;color:#fff;text-shadow:0 4px 0 #135b7d,0 8px 22px rgba(0,0,0,.65)}
-  .game-logo span{color:#ffd447;text-shadow:0 4px 0 #8a5e0d,0 8px 22px rgba(0,0,0,.65)}
-  .game-tagline{font-size:13px;font-weight:500;color:rgba(244,242,236,.78);margin-top:-6px}
-  #nicknameInput{width:100%;height:46px;padding:0 16px;border-radius:12px;border:2.5px solid rgba(255,255,255,.25);background:rgba(12,11,10,.78);color:#fff;font-family:var(--font);font-size:17px;font-weight:700;text-align:center;outline:none}
+  #controlsHint{font-size:10.5px;font-weight:500;color:rgba(255,255,255,.75);text-align:center}
+  .overlay-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);z-index:30;pointer-events:auto}
+  .menu-card{width:min(420px,calc(100vw - 32px));padding:26px 24px 22px;border-radius:4px;background:rgba(28,28,30,.92);border:2px solid #55585e;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+  .game-logo{font-size:38px;font-weight:700;letter-spacing:1.5px;color:#ffffff}
+  .game-logo span{color:#ffd447}
+  .game-tagline{font-size:13px;font-weight:500;color:rgba(255,255,255,.9);margin-top:-6px}
+  #nicknameInput{width:100%;height:44px;padding:0 14px;border-radius:3px;border:2px solid #55585e;background:#161618;color:#ffffff;font-family:var(--font);font-size:16px;font-weight:700;text-align:center;outline:none}
   #nicknameInput:focus{border-color:#38bdf8}
-  .play-btn{width:100%;height:50px;border-radius:13px;border:3px solid #125878;background:linear-gradient(180deg,#35bdf5 0%,#1d96cf 100%);color:#fff;font-family:var(--font);font-size:20px;font-weight:700;letter-spacing:1.3px;cursor:pointer;box-shadow:0 5px 0 #104964,0 10px 24px rgba(0,0,0,.45)}
-  .play-btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
-  .play-btn:active{transform:translateY(4px);box-shadow:0 1px 0 #104964}
-  .menu-controls{font-size:11.5px;font-weight:500;color:rgba(244,242,236,.65);line-height:1.5}
+  .play-btn{width:100%;height:46px;border-radius:3px;border:2px solid #146a91;background:#249ed6;color:#ffffff;font-family:var(--font);font-size:18px;font-weight:700;letter-spacing:1.2px;cursor:pointer}
+  .play-btn:hover{background:#2eb2ed}
+  .play-btn:active{background:#1b82b2}
+  .menu-controls{font-size:11.5px;font-weight:500;color:rgba(255,255,255,.8);line-height:1.5}
   .menu-controls b{color:#ffe270;font-weight:700}
   .death-title{font-size:30px;font-weight:700;color:#ff6b6b}
   .death-stats{width:100%;display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
-  .death-stat-box{background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.12);border-radius:11px;padding:9px}
+  .death-stat-box{background:#1e1e20;border:2px solid #44474d;border-radius:3px;padding:10px}
   .death-stat-val{font-size:19px;font-weight:700;color:#ffe270}
-  .death-stat-lbl{font-size:11px;font-weight:500;color:rgba(244,242,236,.68)}
-  @media(max-width:960px){#upgradePanel{width:205px}#leaderboard{width:176px}#minimapWrap{width:118px;height:118px}#bottomHud{min-width:210px;width:calc(100vw - 430px)}.evo-card{width:112px}}
+  .death-stat-lbl{font-size:11px;font-weight:500;color:rgba(255,255,255,.8)}
+  @media(max-width:960px){#upgradePanel{width:205px}#leaderboard{width:208px;padding:9px 10px 10px;border-radius:3px;border:2px solid #55585e;background:rgba(24,24,26,.88)}#minimapWrap{width:146px;height:146px;border-radius:50%;padding:4px;background:rgba(24,24,26,.88);border:2px solid #55585e}#bottomHud{min-width:210px;width:calc(100vw - 430px)}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
 </style>
 </head>
 <body>
@@ -139,17 +139,15 @@
 <div id="startOverlay" class="overlay-screen">
   <div class="menu-card">
     <div class="game-logo">TERRA<span>DRILL</span>.IO</div>
-    <div class="game-tagline">Slither.io + DigDig.io + Diep.io — бури тоннели, собирай золото и эволюционируй!</div>
     <input id="nicknameInput" type="text" maxlength="16" placeholder="Введите ваш ник..." autocomplete="off" spellcheck="false">
     <button id="playBtn" class="play-btn">PLAY</button>
-    <div class="menu-controls"><b>Мышь</b> — движение и прицел • <b>ЛКМ</b> — огонь • <b>Пробел</b> — форсаж<br><b>E</b> — автоогонь • <b>1–6</b> — прокачка</div>
   </div>
 </div>
 
 <div id="deathOverlay" class="overlay-screen hidden">
   <div class="menu-card">
     <div class="death-title">УНИЧТОЖЕН</div>
-    <div id="deathKiller" style="font-size:13px;color:rgba(244,242,236,.8);margin-top:-8px"></div>
+    <div id="deathKiller" style="font-size:13px;color:rgba(255,255,255,.9);margin-top:-8px"></div>
     <div class="death-stats">
       <div class="death-stat-box"><div class="death-stat-val" id="dScore">0</div><div class="death-stat-lbl">Макс. масса</div></div>
       <div class="death-stat-box"><div class="death-stat-val" id="dLevel">1</div><div class="death-stat-lbl">Уровень / Класс</div></div>
@@ -662,8 +660,10 @@
       botRespawns[i]-=dt;
       if(botRespawns[i]<=0){
         botRespawns.splice(i,1);
-        const used=new Set(creatures.map(k=>k.name)),av=BOT_NAMES.filter(n=>!used.has(n));
-        const b=createCreature({name:av.length?av[randInt(0,av.length-1)]:'Bot'+randInt(10,99),color:ENEMY_COLOR});
+        const used=new Set(creatures.map(k=>k.name));
+        const pool=BOT_NAMES.map(n=>'[bot] '+n).filter(n=>!used.has(n));
+        let bname=pool.length?pool[randInt(0,pool.length-1)]:'[bot] '+BOT_NAMES[randInt(0,BOT_NAMES.length-1)]+randInt(10,99);
+        const b=createCreature({name:bname,color:ENEMY_COLOR});
         const bx=randInt(0,600);if(bx>0)grantXP(b,bx,Math.round(bx*.45));
       }
     }
@@ -977,7 +977,7 @@
       ctx.beginPath();ctx.arc(0,0,c.headR,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=3.4;ctx.strokeStyle=c.outline;ctx.stroke();
       drawHeadTurret(ctx,c.classId,c.headR,c.recoil,fill,c.outline,c.turretAngle);
       ctx.restore();
-      ctx.font='700 13px "UbuntuSans", sans-serif';ctx.textAlign='center';ctx.lineWidth=3.4;ctx.strokeStyle='rgba(0,0,0,.78)';ctx.strokeText(c.name,c.x,c.y-c.headR-18);ctx.fillStyle=c.isPlayer?'#8be8ff':'#f4f2ec';ctx.fillText(c.name,c.x,c.y-c.headR-18);
+      ctx.font='700 13px "UbuntuSans", sans-serif';ctx.textAlign='center';ctx.lineWidth=3.4;ctx.strokeStyle='rgba(0,0,0,.78)';ctx.strokeText(c.name,c.x,c.y-c.headR-18);ctx.fillStyle=c.isPlayer?'#8be8ff':'#ffffff';ctx.fillText(c.name,c.x,c.y-c.headR-18);
       if(c.hp<c.maxHp){const bw=c.headR*2.2,rat=clamp(c.hp/c.maxHp,0,1);ctx.fillStyle='rgba(15,15,15,.8)';ctx.fillRect(c.x-bw/2-1,c.y+c.headR+11,bw+2,7);ctx.fillStyle=rat>.5?'#5fe062':rat>.25?'#f5c738':'#f05656';ctx.fillRect(c.x-bw/2,c.y+c.headR+12,bw*rat,5);}
     }
 
@@ -1108,8 +1108,9 @@
     Terrain.init();creatures=[];oreVeins=[];orbs=[];bullets=[];particles=[];texts=[];botRespawns=[];
     for(let i=0;i<155;i++)spawnVein();
     for(let i=0;i<6;i++)spawnVein('royal');
+    const shuffled=[...BOT_NAMES].sort(()=>Math.random()-0.5);
     for(let i=0;i<BOT_COUNT;i++){
-      const b=createCreature({name:BOT_NAMES[i%BOT_NAMES.length],color:ENEMY_COLOR});
+      const b=createCreature({name:'[bot] '+shuffled[i%shuffled.length],color:ENEMY_COLOR});
       const xp=randInt(0,1100);if(xp>0)grantXP(b,xp,Math.round(xp*.42));
     }
     const saved=lsGet('td_nick');if(saved)nickIn.value=saved;
