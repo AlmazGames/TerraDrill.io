@@ -972,8 +972,6 @@
       if(b.x+50<mnX||b.x-50>mxX||b.y+50<mnY||b.y-50>mxY)continue;
       ctx.beginPath();ctx.arc(b.x,b.y,b.radius,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();ctx.lineWidth=2.3;ctx.strokeStyle=b.outline;ctx.stroke();
     }
-      ctx.beginPath();ctx.arc(b.x,b.y,b.radius,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();ctx.lineWidth=2.3;ctx.strokeStyle=b.outline;ctx.stroke();
-    }
 
     for(const c of creatures){
       if(c.dead||c.maxX+90<mnX||c.minX-90>mxX||c.maxY+90<mnY||c.minY-90>mxY)continue;
