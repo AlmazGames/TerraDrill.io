@@ -129,7 +129,7 @@
     <div id="subStatsRow">
       <span>Масса: <b id="massText">100</b></span>
       <span>Длина: <b id="lenText">7</b></span>
-      <span>Фраги: <b id="killsText">0</b></span>
+      <span>Убийств: <b id="killsText">0</b></span>
       <span>Место: <b id="rankText">#1</b></span>
     </div>
     <div id="controlsHint">ЛКМ — огонь • Пробел — форсаж • E — автоогонь • 1–6 — прокачка</div>
@@ -150,11 +150,12 @@
     <div id="deathKiller" style="font-size:13px;color:rgba(255,255,255,.9);margin-top:-8px"></div>
     <div class="death-stats">
       <div class="death-stat-box"><div class="death-stat-val" id="dScore">0</div><div class="death-stat-lbl">Макс. масса</div></div>
-      <div class="death-stat-box"><div class="death-stat-val" id="dLevel">1</div><div class="death-stat-lbl">Уровень / Класс</div></div>
-      <div class="death-stat-box"><div class="death-stat-val" id="dKills">0</div><div class="death-stat-lbl">Фраги</div></div>
-      <div class="death-stat-box"><div class="death-stat-val" id="dDug">0</div><div class="death-stat-lbl">Блоков пробурено</div></div>
+      <div class="death-stat-box"><div class="death-stat-val" id="dLevel">1</div><div class="death-stat-lbl">Уровень</div></div>
+      <div class="death-stat-box"><div class="death-stat-val" id="dKills">0</div><div class="death-stat-lbl">Убийств</div></div>
+      <div class="death-stat-box"><div class="death-stat-val" id="dLife">00:00:00</div><div class="death-stat-lbl">Время жизни</div></div>
     </div>
     <button id="respawnBtn" class="play-btn">ИГРАТЬ СНОВА</button>
+    <button id="mainMenuBtn" class="play-btn" style="background:#4b525c;border-color:#2f343b">В ГЛАВНОЕ МЕНЮ</button>
   </div>
 </div>
 
@@ -483,7 +484,7 @@
       level:1,xp:0,xpNeeded:xpForNextLevel(1),mass:100,peakMass:100,skillPoints:0,
       stats:{drill:0,speed:0,hp:0,damage:0,reload:0,bulletSpeed:0},
       hp:110,maxHp:110,lastDmg:-10,invuln:2.6,flash:0,boosting:false,boostAccum:0,headR:20,
-      turretAngle:ang,reload:.4,recoil:0,twinAlt:0,gatlingAlt:0,segments:[],kills:0,dug:0,
+      turretAngle:ang,reload:.4,recoil:0,twinAlt:0,gatlingAlt:0,segments:[],kills:0,dug:0,spawnTime:worldTime,deathLifeTime:0,
       minX:pos.x,maxX:pos.x,minY:pos.y,maxY:pos.y,
       aiBranch:['twin_drill','sniper_worm','machine_worm'][randInt(0,2)],aiTimer:0,aiTx:pos.x,aiTy:pos.y,aiBoost:false,dead:false
     };
@@ -557,7 +558,7 @@
       killer.kills++;const kxp=60+v.level*28;grantXP(killer,kxp,40);
       if(killer.isPlayer){spawnText(v.x,v.y-24,`УБИТ ${v.name} (+${kxp} XP)`,'#70ff8d',16);camera.shake=Math.max(camera.shake,9);}
     }
-    if(v.isPlayer){camera.shake=14;showDeath(killer?`Уничтожил: ${killer.name} (${CLASSES[killer.classId].name})`:'Погиб в глубинах');}
+    if(v.isPlayer){v.deathLifeTime=Math.max(0,worldTime-v.spawnTime);camera.shake=14;showDeath(killer?`Уничтожил: ${killer.name} (${CLASSES[killer.classId].name})`:'Погиб в глубинах');}
     else{botRespawns.push(randRange(2.8,5));if(spectateId===v.id)spectateId=null;}
   }
 
@@ -575,11 +576,11 @@
     let sp=560*(1+owner.stats.bulletSpeed*.13)*cls.bulletSpeedMult;
     let dmg=(14+owner.stats.damage*6.5)*cls.damageMult*ds;
     let rad=cls.bulletRadius*(ds<.85?.8:1),life=.92*cls.rangeMult,pierce=cls.bulletPierce;
-    let col=owner.color,out=owner.outline,isRail=false;
+    let col=owner.isPlayer?'#24a8e6':'#e64a4a',out=owner.isPlayer?'#0b2d5c':'#5c0b0b',isRail=false;
     if(kind==='sniper_turret'){sp*=1.15;life*=1.1;rad=5.2;}
     else if(kind==='heavy_turret'){dmg*=1.12;rad=7.8;}
-    else if(kind==='rail'){sp*=1.25;dmg*=1.3;pierce=5;col=owner.isPlayer?'#72f0ff':'#ff7373';out=owner.isPlayer?'#145873':'#7a1919';isRail=true;}
-    else if(kind==='rail_turret'){sp*=1.08;dmg*=.85;pierce=2;col=owner.isPlayer?'#72f0ff':'#ff7373';out=owner.isPlayer?'#145873':'#7a1919';isRail=true;rad=5.4;}
+    else if(kind==='rail'){sp*=1.25;dmg*=1.3;pierce=5;col=owner.isPlayer?'#24a8e6':'#e64a4a';out=owner.isPlayer?'#0b2d5c':'#5c0b0b';isRail=true;}
+    else if(kind==='rail_turret'){sp*=1.08;dmg*=.85;pierce=2;col=owner.isPlayer?'#24a8e6':'#e64a4a';out=owner.isPlayer?'#0b2d5c':'#5c0b0b';isRail=true;rad=5.4;}
     else if(kind==='heavy_twin'){dmg*=1.15;rad=9.2;}
     else if(kind==='machine'||kind==='gatling'){sp*=randRange(0.96,1.06);}
     else if(kind==='machine_turret'||kind==='gatling_turret'){rad=4.4;dmg*=0.9;}
@@ -957,7 +958,6 @@
 
     for(const b of bullets){
       if(b.x+50<mnX||b.x-50>mxX||b.y+50<mnY||b.y-50>mxY)continue;
-      if(b.isRail){ctx.strokeStyle=b.color==='#72f0ff'?'rgba(120,245,255,.78)':'rgba(255,115,115,.78)';ctx.lineWidth=b.radius*1.4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(b.x-b.vx*.075,b.y-b.vy*.075);ctx.lineTo(b.x,b.y);ctx.stroke();}
       ctx.beginPath();ctx.arc(b.x,b.y,b.radius,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();ctx.lineWidth=2.3;ctx.strokeStyle=b.outline;ctx.stroke();
     }
 
@@ -1086,13 +1086,24 @@
     lbRows.innerHTML=top5.map((k,i)=>`<div class="lb-row${k.isPlayer?' is-player':''}"><div class="lb-bar" style="width:${(k.mass/maxM)*100}%;background:${k.color}"></div><div class="lb-text"><span class="lb-name">${i+1}. ${k.name}</span><span>${Math.floor(k.mass)}</span></div></div>`).join('');
   }
 
+  function formatDuration(sec){
+    const s=Math.max(0,Math.floor(sec));
+    const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+  }
   function showDeath(reason){
     gameMode='dead';hudEl.classList.add('hidden');deathOv.classList.remove('hidden');
     document.getElementById('deathKiller').textContent=reason;
     document.getElementById('dScore').textContent=Math.floor(player.peakMass);
-    document.getElementById('dLevel').textContent=`${player.level} (${CLASSES[player.classId].name})`;
+    document.getElementById('dLevel').textContent=`${player.level} • ${CLASSES[player.classId].name}`;
     document.getElementById('dKills').textContent=player.kills;
-    document.getElementById('dDug').textContent=player.dug;
+    document.getElementById('dLife').textContent=formatDuration(player.deathLifeTime||0);
+  }
+  function goToMainMenu(){
+    gameMode='menu';
+    if(player&&!player.dead)player.dead=true;
+    player=null;spectateId=null;evoKey='';
+    hudEl.classList.add('hidden');deathOv.classList.add('hidden');startOv.classList.remove('hidden');
   }
 
   function startGame(){
@@ -1141,6 +1152,7 @@
 
   document.getElementById('playBtn').addEventListener('click',startGame);
   document.getElementById('respawnBtn').addEventListener('click',startGame);
+  document.getElementById('mainMenuBtn').addEventListener('click',goToMainMenu);
 
   function loop(now){
     const dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;
