@@ -87,12 +87,15 @@
   #xpBarFill{height:100%;width:0%;border-radius:999px;background:#e5b734;transition:width .16s ease-out}
   #xpBarText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;text-shadow:-1.5px -1.5px 0 #111,1.5px -1.5px 0 #111,-1.5px 1.5px 0 #111,1.5px 1.5px 0 #111,0 1.5px 0 #111,0 -1.5px 0 #111,1.5px 0 0 #111,-1.5px 0 0 #111}
   .overlay-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);z-index:30;pointer-events:auto}
-  .menu-card{width:min(420px,calc(100vw - 32px));padding:26px 24px 22px;border-radius:4px;background:rgba(28,28,30,.92);border:2px solid #55585e;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
-  .game-logo{font-size:38px;font-weight:700;letter-spacing:1.5px;color:#ffffff}
-  .game-logo span{color:#ffd447}
+  .menu-card{width:min(420px,calc(100vw - 32px));padding:0;border-radius:0;background:transparent;border:none;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+  .game-logo{font-size:58px;font-weight:700;letter-spacing:0.5px;color:#ffffff;line-height:1.05;-webkit-text-stroke:7px #1a1a1a;paint-order:stroke fill;text-shadow:-2px -2px 0 #1a1a1a,2px -2px 0 #1a1a1a,-2px 2px 0 #1a1a1a,2px 2px 0 #1a1a1a,0 3px 0 #1a1a1a}
+  .game-logo span{color:#62c8f7}
   .game-tagline{font-size:13px;font-weight:500;color:rgba(255,255,255,.9);margin-top:-6px}
-  #nicknameInput{width:100%;height:44px;padding:0 14px;border-radius:3px;border:2px solid #55585e;background:#161618;color:#ffffff;font-family:var(--font);font-size:16px;font-weight:700;text-align:center;outline:none}
+  #nicknameInput{width:min(330px,90vw);height:44px;padding:0 14px;border-radius:5px;border:2px solid #222;background:#f2f2f2;color:#1a1a1a;font-family:var(--font);font-size:16px;font-weight:700;text-align:center;outline:none}
   #nicknameInput:focus{border-color:#38bdf8}
+  #playBtn{width:170px;height:42px;border-radius:5px;border:2px solid #2b7a45;background:#52c978;color:#ffffff;font-size:17px;font-weight:700;letter-spacing:1px;text-shadow:-1.5px -1.5px 0 #1a1a1a,1.5px -1.5px 0 #1a1a1a,-1.5px 1.5px 0 #1a1a1a,1.5px 1.5px 0 #1a1a1a}
+  #playBtn:hover{background:#5fd986}
+  #playBtn:active{background:#43b568}
   .play-btn{width:100%;height:46px;border-radius:3px;border:2px solid #146a91;background:#249ed6;color:#ffffff;font-family:var(--font);font-size:18px;font-weight:700;letter-spacing:1.2px;cursor:pointer}
   .play-btn:hover{background:#2eb2ed}
   .play-btn:active{background:#1b82b2}
@@ -180,7 +183,7 @@
     </div>
   </div>
   <div class="menu-card">
-    <div class="game-logo">TERRA<span>DRILL</span>.IO</div>
+    <div class="game-logo">TerraDrill<span>.io</span></div>
     <input id="nicknameInput" type="text" maxlength="16" placeholder="Введите ваш ник..." autocomplete="off" spellcheck="false">
     <button id="playBtn" class="play-btn">PLAY</button>
   </div>
@@ -672,12 +675,12 @@
     const sg=v.segments[idx];
     if(isDrill&&att&&att.isPlayer)camera.shake=Math.max(camera.shake,2.5);
     if(idx<3){
-      v.hp-=dmg;v.flash=.14;v.lastDmg=worldTime;
-      if(sg){if(typeof sg.maxHp!=='number')initSegHp(v,sg,idx,tot);sg.hp=Math.max(0,sg.hp-dmg);sg.lastDmg=worldTime;sg.flash=.16;}
+      v.hp-=dmg;v.lastDmg=worldTime;
+      if(sg){if(typeof sg.maxHp!=='number')initSegHp(v,sg,idx,tot);sg.hp=Math.max(0,sg.hp-dmg);sg.lastDmg=worldTime;sg.flash=.14;}
       if(v.hp<=0||(sg&&sg.hp<=0))killCreature(v,att);
     }else if(sg){
       if(typeof sg.maxHp!=='number')initSegHp(v,sg,idx,tot);
-      sg.hp-=dmg;sg.lastDmg=worldTime;sg.flash=.18;
+      sg.hp-=dmg;sg.lastDmg=worldTime;sg.flash=.14;
       if(sg.hp<=0)severTail(v,idx,att);
     }
   }
@@ -839,6 +842,7 @@
       while(c.segments.length>tSegs&&c.segments.length>MIN_SEGMENTS)c.segments.pop();
 
       c.segments[0].x=c.x;c.segments[0].y=c.y;c.segments[0].r=c.headR;c.segments[0].angle=c.angle;
+      if(c.segments[0].flash>0)c.segments[0].flash=Math.max(0,c.segments[0].flash-dt);
       let mnX=c.x-c.headR,mxX=c.x+c.headR,mnY=c.y-c.headR,mxY=c.y+c.headR;
       const tot=c.segments.length;
       const maxBend=0.42;
@@ -1155,13 +1159,15 @@
 
     for(const c of creatures){
       if(c.dead||c.maxX+90<mnX||c.minX-90>mxX||c.maxY+90<mnY||c.minY-90>mxY)continue;
-      const cls=CLASSES[c.classId],tot=c.segments.length,fill=c.flash>0?'#fff':c.color;
+      const cls=CLASSES[c.classId],tot=c.segments.length,fill=c.color;
       ctx.fillStyle='rgba(0,0,0,.28)';for(let s=tot-1;s>=0;s--){const sg=c.segments[s];ctx.beginPath();ctx.arc(sg.x+5,sg.y+6,sg.r*1.02,0,Math.PI*2);ctx.fill();}
       if(c.boosting){ctx.globalAlpha=.22;ctx.fillStyle=c.highlight;for(let s=tot-1;s>=0;s-=2){ctx.beginPath();ctx.arc(c.segments[s].x,c.segments[s].y,c.segments[s].r*1.3,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
       for(let s=tot-1;s>=1;s--){
         const sg=c.segments[s];
-        const segFill=sg.flash>0?'#ff9999':(s%2?shadeHex(c.color,-8):fill);
-        ctx.beginPath();ctx.arc(sg.x,sg.y,sg.r,0,Math.PI*2);ctx.fillStyle=segFill;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=c.outline;ctx.stroke();
+        const segFill=s%2?shadeHex(c.color,-8):fill;
+        ctx.beginPath();ctx.arc(sg.x,sg.y,sg.r,0,Math.PI*2);ctx.fillStyle=segFill;ctx.fill();
+        if(sg.flash>0){ctx.globalAlpha=clamp((sg.flash/0.14)*0.45,0,0.45);ctx.fillStyle='#ffffff';ctx.fill();ctx.globalAlpha=1;}
+        ctx.lineWidth=3;ctx.strokeStyle=c.outline;ctx.stroke();
         if(s%cls.turretInterval===0){ctx.save();ctx.translate(sg.x,sg.y);drawSegTurret(ctx,c.classId,sg.r,sg.recoil,segFill,c.outline,sg.turretAngle);ctx.restore();}
         if(s>=3&&typeof sg.maxHp==='number'&&sg.hp<sg.maxHp){
           const bw=Math.max(18,sg.r*1.65),rat=clamp(sg.hp/sg.maxHp,0,1);
@@ -1172,7 +1178,9 @@
       ctx.save();ctx.translate(c.x,c.y);
       ctx.save();ctx.rotate(c.angle);drawDrills(ctx,c.classId,c.headR,c.drillPhase);ctx.restore();
       if(c.classId==='mega_borer'||c.classId==='gatling_serpent'){poly(ctx,0,0,c.headR*1.16,8,c.angle);ctx.fillStyle='#525d69';ctx.fill();ctx.lineWidth=2.6;ctx.strokeStyle='#1f252c';ctx.stroke();}
-      ctx.beginPath();ctx.arc(0,0,c.headR,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=3.4;ctx.strokeStyle=c.outline;ctx.stroke();
+      ctx.beginPath();ctx.arc(0,0,c.headR,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();
+      if(c.segments[0]&&c.segments[0].flash>0){ctx.globalAlpha=clamp((c.segments[0].flash/0.14)*0.45,0,0.45);ctx.fillStyle='#ffffff';ctx.fill();ctx.globalAlpha=1;}
+      ctx.lineWidth=3.4;ctx.strokeStyle=c.outline;ctx.stroke();
       drawHeadTurret(ctx,c.classId,c.headR,c.recoil,fill,c.outline,c.turretAngle);
       ctx.restore();
       ctx.font='700 13px "UbuntuSans", sans-serif';ctx.textAlign='center';ctx.lineWidth=3.4;ctx.strokeStyle='rgba(0,0,0,.78)';ctx.strokeText(c.name,c.x,c.y-c.headR-18);ctx.fillStyle=c.isPlayer?'#8be8ff':'#ffffff';ctx.fillText(c.name,c.x,c.y-c.headR-18);
