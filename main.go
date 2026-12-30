@@ -336,15 +336,15 @@ func (t *Terrain) Carve(wx, wy, rad float64) CarveResult {
 					if t.BaseGrid[idx] > 0 {
 						t.RegenState[idx] = &RegenCell{
 							Idx: idx, GX: gx, GY: gy, WX: cx, WY: cy,
-							Type: t.BaseGrid[idx], Timer: randRange(15, 30), Fill: 0,
+							Type: t.BaseGrid[idx], Timer: 7.0, Fill: 0,
 						}
 					}
 				} else if reg, ok := t.RegenState[idx]; ok {
 					if reg.Fill > 0 {
 						reg.Fill = 0
-						reg.Timer = randRange(15, 30)
-					} else if reg.Timer < 10 {
-						reg.Timer = randRange(15, 30)
+						reg.Timer = 7.0
+					} else if reg.Timer < 5 {
+						reg.Timer = 7.0
 					}
 				}
 			}
@@ -378,7 +378,7 @@ func (t *Terrain) UpdateRegen(dt float64, creatures []*Creature) {
 			reg.Timer = 2.0
 			continue
 		}
-		reg.Fill = math.Min(1, reg.Fill+dt*0.33)
+		reg.Fill = math.Min(1, reg.Fill+dt*0.67)
 		if reg.Fill >= 1 {
 			t.Grid[reg.Idx] = reg.Type
 			done = append(done, idx)
