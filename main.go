@@ -919,11 +919,44 @@ func (s *GameServer) upgradeStat(c *Creature, key string) bool {
 	return true
 }
 
+func requiredLevelForTier(tier int) int {
+	switch tier {
+	case 1:
+		return 15
+	case 2:
+		return 30
+	default:
+		return 1
+	}
+}
+
+func getAvailableEvolutions(c *Creature) []string {
+	if c == nil || c.Dead {
+		return nil
+	}
+	cur, ok := Classes[c.ClassID]
+	if !ok || len(cur.EvolvesTo) == 0 {
+		return nil
+	}
+	var avail []string
+	for _, nid := range cur.EvolvesTo {
+		nc, exists := Classes[nid]
+		if !exists {
+			continue
+		}
+		reqLvl := requiredLevelForTier(nc.Tier)
+		if c.Level >= reqLvl {
+			avail = append(avail, nid)
+		}
+	}
+	return avail
+}
+
 func (s *GameServer) evolve(c *Creature, nid string) {
 	if c == nil || c.Dead {
 		return
 	}
-	_, ok := Classes[nid]
+	nc, ok := Classes[nid]
 	if !ok {
 		return
 	}
@@ -935,6 +968,10 @@ func (s *GameServer) evolve(c *Creature, nid string) {
 		}
 	}
 	if !allowed {
+		return
+	}
+	reqLvl := requiredLevelForTier(nc.Tier)
+	if c.Level < reqLvl {
 		return
 	}
 	c.ClassID = nid
@@ -1198,9 +1235,9 @@ func (s *GameServer) damageVein(idx int, amt float64, att *Creature) {
 }
 
 func (s *GameServer) updateBotAI(c *Creature, dt float64) {
-	if c.Level >= 10 && c.ClassID == "digger" {
+	if c.Level >= 15 && c.ClassID == "digger" {
 		s.evolve(c, c.AIBranch)
-	} else if c.Level >= 20 && Classes[c.ClassID].Tier == 1 && len(Classes[c.ClassID].EvolvesTo) > 0 {
+	} else if c.Level >= 30 && Classes[c.ClassID].Tier == 1 && len(Classes[c.ClassID].EvolvesTo) > 0 {
 		s.evolve(c, Classes[c.ClassID].EvolvesTo[0])
 	}
 	if c.SkillPoints > 0 {
@@ -1931,7 +1968,8 @@ func quantU16Coord(v float64) uint16     { return uint16(clamp(math.Round(v+Aren
 //   if hasPlayers: [2B players]
 //   if hasLb: [1B lbCount] + entries([4B id][2B mass][3B rgb][1B nameLen][nameBytes])
 //   [2B creatureCount] + creatures:
-//     [4B id][1B classId][1B flags: bit0=boosting, bit1=flash, bit2=hasStats][1B level][1B skillPoints]
+//     [4B id][1B classId][1B flags: bit0=boosting, bit1=flash, bit2=hasStats, bit3=hasEvo][1B level][1B skillPoints]
+//     if hasEvo: [1B evoCount][evoCount * 1B classId]
 //     [2B x][2B y][2B angle i16][2B turretAngle i16][2B drillPhase u16][2B headR u16(x10)]
 //     [4B hp f32][4B maxHp f32][4B xp f32][4B xpNeeded f32][4B mass f32][4B peakMass f32][2B kills]
 //     [1B nameLen][nameBytes] (sent when nameLen>0; for bots/static we still send compactly or 0 if unchanged)
@@ -2046,9 +2084,10 @@ func (s *GameServer) broadcast() {
 		}
 
 		type visCreature struct {
-			c        *Creature
-			nameB    []byte
-			hasStats bool
+			c          *Creature
+			nameB      []byte
+			hasStats   bool
+			evoOptions []uint8
 		}
 		visCreatures := make([]visCreature, 0, len(s.creatures))
 		segTotalBytes := 0
@@ -2065,13 +2104,25 @@ func (s *GameServer) broadcast() {
 				nb = nb[:255]
 			}
 			hasStats := c.ID == cl.CreatureID
+			var evoOpts []uint8
+			if hasStats {
+				avail := getAvailableEvolutions(c)
+				for _, nid := range avail {
+					if cid, ok := classToID[nid]; ok {
+						evoOpts = append(evoOpts, cid)
+					}
+				}
+			}
 			sz := 4 + 1 + 1 + 1 + 1 + 12 + 28 + 2 + 1 + len(nb) + 2 + len(c.Segments)*15
 			if hasStats {
 				sz += 6
 			}
+			if len(evoOpts) > 0 {
+				sz += 1 + len(evoOpts)
+			}
 			creaturesBytes += sz
 			segTotalBytes += len(c.Segments)
-			visCreatures = append(visCreatures, visCreature{c: c, nameB: nb, hasStats: hasStats})
+			visCreatures = append(visCreatures, visCreature{c: c, nameB: nb, hasStats: hasStats, evoOptions: evoOpts})
 		}
 
 		visOrbs := make([]*Orb, 0, 64)
@@ -2209,6 +2260,9 @@ func (s *GameServer) broadcast() {
 			if vc.hasStats {
 				cf |= 4
 			}
+			if len(vc.evoOptions) > 0 {
+				cf |= 8
+			}
 			buf[off+5] = cf
 			buf[off+6] = byte(clampInt(c.Level, 0, 255))
 			buf[off+7] = byte(clampInt(c.SkillPoints, 0, 255))
@@ -2245,6 +2299,14 @@ func (s *GameServer) broadcast() {
 				buf[off+4] = byte(c.Stats.Reload)
 				buf[off+5] = byte(c.Stats.BulletSpeed)
 				off += 6
+			}
+			if len(vc.evoOptions) > 0 {
+				buf[off] = byte(len(vc.evoOptions))
+				off++
+				for _, eo := range vc.evoOptions {
+					buf[off] = eo
+					off++
+				}
 			}
 			putU16(buf[off:off+2], uint16(len(c.Segments)))
 			off += 2
