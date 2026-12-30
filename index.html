@@ -172,6 +172,7 @@
   #langFlag{display:inline-flex;padding:2.5px;background:#00123b;box-shadow:0 3px 8px rgba(0,0,0,.45)}
   #langBtn svg{width:51px;height:33px;border-radius:0;display:block;flex-shrink:0}
   #menuServerInfo{position:fixed;top:14px;left:14px;z-index:32;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;text-align:left}
+  #menuCredits{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:32;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);text-decoration:underline;pointer-events:auto;cursor:pointer}
   #loadingOverlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(20,16,13,0.72);backdrop-filter:blur(2px);pointer-events:auto;opacity:1;transition:opacity 0.9s cubic-bezier(0.4,0,0.2,1)}
   #loadingOverlay.fade-out{opacity:0;pointer-events:none}
   #loadingOverlay.is-hidden{display:none!important}
@@ -232,6 +233,7 @@
 
 <div id="startOverlay" class="overlay-screen">
   <div id="menuServerInfo"><div>server: europe</div><div id="menuPlayersText">players: 0</div></div>
+  <a id="menuCredits" href="https://almazgames.github.io/almazi4ikgames/" target="_blank" rel="noopener noreferrer">Almazi4ik's Games</a>
   <button id="langBtn" type="button" title="Language"><span id="langFlag"></span></button>
   <div class="menu-card">
     <div class="game-logo">TerraDrill<span>.io</span></div>
