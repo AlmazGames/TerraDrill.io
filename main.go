@@ -34,7 +34,7 @@ const (
 	EnemyColor  = "#e64a4a"
 	PlayerColor = "#24a8e6"
 	PhysicsHz   = 28
-	BroadcastHz = 20
+	BroadcastHz = 15
 	CullMargin  = 250.0
 )
 
@@ -2122,22 +2122,19 @@ func (s *GameServer) broadcast() {
 				if len(nb) > 255 {
 					nb = nb[:255]
 				}
-				eb := make([]byte, 4+2+3+1+len(nb))
+				eb := make([]byte, 4+4+3+1+len(nb))
 				putU32(eb[0:4], uint32(e.ID))
 				m := e.Mass
 				if m < 0 {
 					m = 0
 				}
-				if m > 65535 {
-					m = 65535
-				}
-				putU16(eb[4:6], uint16(m))
+				putU32(eb[4:8], uint32(m))
 				rgb := colorToRGB24(e.Color)
-				eb[6] = byte(rgb >> 16)
-				eb[7] = byte(rgb >> 8)
-				eb[8] = byte(rgb)
-				eb[9] = byte(len(nb))
-				copy(eb[10:], nb)
+				eb[8] = byte(rgb >> 16)
+				eb[9] = byte(rgb >> 8)
+				eb[10] = byte(rgb)
+				eb[11] = byte(len(nb))
+				copy(eb[12:], nb)
 				lbEntriesB[i] = eb
 				lbBytes += len(eb)
 			}
