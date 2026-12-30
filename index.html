@@ -150,6 +150,7 @@
   #teamChatSend:active{background:rgba(27,130,178,.95)}
   @media(max-width:960px){#upgradePanel{position:fixed;left:14px;bottom:14px;width:190px}#leaderboard{position:fixed;top:14px;right:14px;width:176px;padding:0;border:none;background:transparent}#minimapInfo{bottom:136px}#minimapTitle{font-size:14px}#debugStats{font-size:11px}#minimapWrap{position:fixed;bottom:14px;right:14px;width:118px;height:118px;border-radius:50%;padding:0;background:transparent;border:2px solid #222}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
 
+  #menuServerInfo{position:fixed;top:14px;left:14px;z-index:32;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;text-align:left}
   #loadingOverlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(20,16,13,0.72);backdrop-filter:blur(2px);pointer-events:auto;opacity:1;transition:opacity 0.9s cubic-bezier(0.4,0,0.2,1)}
   #loadingOverlay.fade-out{opacity:0;pointer-events:none}
   #loadingOverlay.is-hidden{display:none!important}
@@ -199,6 +200,7 @@
 </div>
 
 <div id="startOverlay" class="overlay-screen">
+  <div id="menuServerInfo"><div>server: europe</div><div id="menuPlayersText">players: 0</div></div>
   <div id="teamWrap">
     <button id="createTeamBtn" type="button">СОЗДАТЬ КОМАНДУ</button>
     <div id="teamBox" class="hidden">
@@ -438,7 +440,7 @@
 
   function applyStatePayload(msg){
     worldTime=msg.worldTime||worldTime;
-    if(typeof msg.players==='number')serverPlayers=msg.players;
+    if(typeof msg.players==='number'){serverPlayers=msg.players;const mp=document.getElementById('menuPlayersText');if(mp)mp.textContent='players: '+serverPlayers;}
     if(Array.isArray(msg.lb))lbData=msg.lb;
     orbs=msg.orbs||[];
     bullets=(msg.bullets||[]).map(b=>{const isMyB=(b.ownerId!==undefined?b.ownerId===myRemoteId:(b.owner!==undefined?b.owner===myRemoteId:false));if(b.ownerId!==undefined||b.owner!==undefined){const bc=isMyB?'#24a8e6':'#e64a4a';return{...b,color:bc,outline:shadeHex(bc,-36)};}return b;});
