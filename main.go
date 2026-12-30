@@ -31,12 +31,34 @@ const (
 	MaxBullets  = 320
 	MaxStatLvl  = 7
 	MaxPlayers  = 35
+	MaxTeamSize = 5
 	EnemyColor  = "#e64a4a"
 	PlayerColor = "#24a8e6"
 	PhysicsHz   = 28
 	BroadcastHz = 15
 	CullMargin  = 250.0
 )
+
+
+var TeamColors = []string{
+	"",          // 0 = no team
+	"#42d674",   // 1
+	"#b46bff",   // 2
+	"#ff9a2e",   // 3
+	"#2ee6d6",   // 4
+	"#ff5eb8",   // 5
+	"#f2d638",   // 6
+	"#a2e635",   // 7
+	"#ff7675",   // 8
+}
+
+type Team struct {
+	ID        int
+	ColorID   uint8
+	Color     string
+	Members   []*Client
+	CreatedAt time.Time
+}
 
 var BotNames = []string{
 	"MoleKing", "ViperTank", "BurrowX", "SlateBite", "GoldRush",
@@ -508,6 +530,8 @@ type Creature struct {
 	SpawnTime   float64
 	IsBot       bool
 	Client      *Client
+	TeamID      int
+	TeamColorID uint8
 	Color       string
 	Outline     string
 	Highlight   string
@@ -591,8 +615,10 @@ type Orb struct {
 }
 
 type Bullet struct {
-	OwnerID int
-	X       float64
+	OwnerID     int
+	TeamID      int
+	TeamColorID uint8
+	X           float64
 	Y       float64
 	VX      float64
 	VY      float64
@@ -611,6 +637,7 @@ type Client struct {
 	Send         chan []byte
 	Name         string
 	CreatureID   int
+	TeamID       int
 	ViewW        float64
 	ViewH        float64
 	Closed       bool
@@ -644,23 +671,30 @@ func (c *Client) close() {
 }
 
 type GameServer struct {
-	mu          sync.Mutex
-	terrain     *Terrain
-	creatures   []*Creature
-	oreVeins    []*OreVein
-	orbs        []*Orb
-	bullets     []*Bullet
-	botRespawns []float64
-	clients     map[*Client]bool
-	nextID      int
-	worldTime   float64
+	mu            sync.Mutex
+	terrain       *Terrain
+	creatures     []*Creature
+	oreVeins      []*OreVein
+	orbs          []*Orb
+	bullets       []*Bullet
+	botRespawns   []float64
+	clients       map[*Client]bool
+	teams         map[int]*Team
+	teamOrder     []int
+	nextTeamID    int
+	lastTeamsMeta float64
+	teamsDirty    bool
+	nextID        int
+	worldTime     float64
 }
 
 func NewGameServer() *GameServer {
 	s := &GameServer{
-		terrain: NewTerrain(),
-		clients: make(map[*Client]bool),
-		nextID:  1,
+		terrain:    NewTerrain(),
+		clients:    make(map[*Client]bool),
+		teams:      make(map[int]*Team),
+		nextTeamID: 1,
+		nextID:     1,
 	}
 	for i := 0; i < 225; i++ {
 		s.spawnVein("")
@@ -742,6 +776,199 @@ func getVision(c *Creature) float64 {
 	return 560.0 / Classes[c.ClassID].Zoom
 }
 
+
+func (s *GameServer) pickFreeTeamColorID() uint8 {
+	used := make(map[uint8]bool)
+	for _, t := range s.teams {
+		used[t.ColorID] = true
+	}
+	for id := uint8(1); id < uint8(len(TeamColors)); id++ {
+		if !used[id] {
+			return id
+		}
+	}
+	return uint8(1 + rand.Intn(len(TeamColors)-1))
+}
+
+func (s *GameServer) removeClientFromTeam(cl *Client) {
+	if cl == nil || cl.TeamID == 0 {
+		return
+	}
+	t, ok := s.teams[cl.TeamID]
+	cl.TeamID = 0
+	if !ok {
+		return
+	}
+	next := t.Members[:0]
+	for _, m := range t.Members {
+		if m != cl {
+			next = append(next, m)
+		}
+	}
+	t.Members = next
+	if len(t.Members) == 0 {
+		delete(s.teams, t.ID)
+		order := s.teamOrder[:0]
+		for _, id := range s.teamOrder {
+			if id != t.ID {
+				order = append(order, id)
+			}
+		}
+		s.teamOrder = order
+	}
+	if cl.CreatureID != 0 {
+		if c := s.findCreatureByID(cl.CreatureID); c != nil {
+			c.TeamID = 0
+			c.TeamColorID = 0
+			c.Color = PlayerColor
+			c.Outline = shadeHex(PlayerColor, -38)
+			c.Highlight = shadeHex(PlayerColor, 28)
+		}
+	}
+	s.teamsDirty = true
+}
+
+func (s *GameServer) addClientToTeam(cl *Client, t *Team) bool {
+	if cl == nil || t == nil || len(t.Members) >= MaxTeamSize {
+		return false
+	}
+	if cl.TeamID == t.ID {
+		return true
+	}
+	s.removeClientFromTeam(cl)
+	t.Members = append(t.Members, cl)
+	cl.TeamID = t.ID
+	if cl.CreatureID != 0 {
+		if c := s.findCreatureByID(cl.CreatureID); c != nil {
+			c.TeamID = t.ID
+			c.TeamColorID = t.ColorID
+			c.Color = t.Color
+			c.Outline = shadeHex(t.Color, -38)
+			c.Highlight = shadeHex(t.Color, 28)
+		}
+	}
+	s.teamsDirty = true
+	return true
+}
+
+func (s *GameServer) createTeamForClient(cl *Client) *Team {
+	s.removeClientFromTeam(cl)
+	cid := s.pickFreeTeamColorID()
+	t := &Team{
+		ID:        s.nextTeamID,
+		ColorID:   cid,
+		Color:     TeamColors[cid],
+		Members:   []*Client{cl},
+		CreatedAt: time.Now(),
+	}
+	s.nextTeamID++
+	s.teams[t.ID] = t
+	s.teamOrder = append(s.teamOrder, t.ID)
+	cl.TeamID = t.ID
+	if cl.CreatureID != 0 {
+		if c := s.findCreatureByID(cl.CreatureID); c != nil {
+			c.TeamID = t.ID
+			c.TeamColorID = t.ColorID
+			c.Color = t.Color
+			c.Outline = shadeHex(t.Color, -38)
+			c.Highlight = shadeHex(t.Color, 28)
+		}
+	}
+	s.teamsDirty = true
+	return t
+}
+
+func (s *GameServer) joinTeamForClient(cl *Client, teamID int) bool {
+	if teamID > 0 {
+		if t, ok := s.teams[teamID]; ok {
+			return s.addClientToTeam(cl, t)
+		}
+		return false
+	}
+	for _, id := range s.teamOrder {
+		t := s.teams[id]
+		if t != nil && len(t.Members) < MaxTeamSize {
+			return s.addClientToTeam(cl, t)
+		}
+	}
+	return false
+}
+
+func (s *GameServer) cycleTeamForClient(cl *Client, dir int) bool {
+	if len(s.teamOrder) <= 1 || cl.TeamID == 0 {
+		return false
+	}
+	curIdx := -1
+	for i, id := range s.teamOrder {
+		if id == cl.TeamID {
+			curIdx = i
+			break
+		}
+	}
+	if curIdx == -1 {
+		return false
+	}
+	if dir >= 0 {
+		dir = 1
+	} else {
+		dir = -1
+	}
+	n := len(s.teamOrder)
+	for step := 1; step < n; step++ {
+		idx := (curIdx + dir*step + n*10) % n
+		t := s.teams[s.teamOrder[idx]]
+		if t != nil && len(t.Members) < MaxTeamSize {
+			return s.addClientToTeam(cl, t)
+		}
+	}
+	return false
+}
+
+func (s *GameServer) broadcastTeamsMeta() {
+	if len(s.clients) == 0 {
+		return
+	}
+	teamCount := len(s.teams)
+	for cl := range s.clients {
+		payload := map[string]any{
+			"type":       "teamsMeta",
+			"teamCount":  teamCount,
+			"totalSlots": MaxTeamSize,
+			"isJoined":   false,
+		}
+		if cl.TeamID != 0 {
+			if t, ok := s.teams[cl.TeamID]; ok {
+				members := make([]map[string]any, 0, len(t.Members))
+				for _, m := range t.Members {
+					entry := map[string]any{
+						"name":   m.Name,
+						"inGame": false,
+						"level":  1,
+						"hp":     0,
+						"maxHp":  100,
+					}
+					if m.CreatureID != 0 {
+						if c := s.findCreatureByID(m.CreatureID); c != nil && !c.Dead {
+							entry["name"] = c.Name
+							entry["inGame"] = true
+							entry["level"] = c.Level
+							entry["hp"] = math.Round(c.HP)
+							entry["maxHp"] = math.Round(c.MaxHP)
+						}
+					}
+					members = append(members, entry)
+				}
+				payload["isJoined"] = true
+				payload["teamId"] = t.ID
+				payload["color"] = t.Color
+				payload["members"] = members
+			}
+		}
+		msg, _ := json.Marshal(payload)
+		cl.trySend(msg)
+	}
+}
+
 func (s *GameServer) findSafeSpawn(minC, minE float64) (float64, float64) {
 	for i := 0; i < 35; i++ {
 		a := rand.Float64() * math.Pi * 2
@@ -767,11 +994,51 @@ func (s *GameServer) createCreature(name, color string, cl *Client) *Creature {
 	if isPlayer {
 		minC, minE = 200, 460
 	}
+	teamID := 0
+	var teamColorID uint8
+	if isPlayer && cl.TeamID != 0 {
+		if t, ok := s.teams[cl.TeamID]; ok {
+			teamID = t.ID
+			teamColorID = t.ColorID
+			color = t.Color
+		}
+	}
 	x, y := s.findSafeSpawn(minC, minE)
+	if teamID > 0 {
+		var mates []*Creature
+		for _, k := range s.creatures {
+			if !k.Dead && k.TeamID == teamID && k.Client != cl {
+				mates = append(mates, k)
+			}
+		}
+		if len(mates) > 0 {
+			mate := mates[rand.Intn(len(mates))]
+			for try := 0; try < 20; try++ {
+				a := rand.Float64() * math.Pi * 2
+				d := randRange(180, 360)
+				tx, ty := mate.X+math.Cos(a)*d, mate.Y+math.Sin(a)*d
+				if math.Hypot(tx, ty) > ArenaRadius-220 {
+					continue
+				}
+				safe := true
+				for _, k := range s.creatures {
+					if !k.Dead && k.TeamID != teamID && distSq(tx, ty, k.X, k.Y) < 280*280 {
+						safe = false
+						break
+					}
+				}
+				if safe {
+					x, y = tx, ty
+					break
+				}
+			}
+		}
+	}
 	ang := rand.Float64() * math.Pi * 2
 	branches := []string{"twin_drill", "sniper_worm", "machine_worm"}
 	c := &Creature{
 		ID: s.nextID, Name: name, SpawnTime: s.worldTime, IsBot: !isPlayer, Client: cl,
+		TeamID: teamID, TeamColorID: teamColorID,
 		Color: color, Outline: shadeHex(color, -38), Highlight: shadeHex(color, 28),
 		ClassID: "digger", X: x, Y: y, Angle: ang, TargetAngle: ang, DrillSpin: 10,
 		Level: 1, XPNeeded: xpForNextLevel(1), Mass: 100, PeakMass: 100,
@@ -1020,6 +1287,7 @@ func (s *GameServer) killCreature(v, killer *Creature) {
 		})
 		v.Client.trySend(msg)
 		v.Client.CreatureID = 0
+		s.teamsDirty = true
 	} else {
 		s.botRespawns = append(s.botRespawns, randRange(2.8, 5))
 	}
@@ -1141,7 +1409,8 @@ func (s *GameServer) fireBullet(owner *Creature, x, y, ang float64, kind string,
 		hits = make(map[int]bool)
 	}
 	s.bullets = append(s.bullets, &Bullet{
-		OwnerID: owner.ID, X: x, Y: y, VX: math.Cos(shotAng) * sp, VY: math.Sin(shotAng) * sp,
+		OwnerID: owner.ID, TeamID: owner.TeamID, TeamColorID: owner.TeamColorID,
+		X: x, Y: y, VX: math.Cos(shotAng) * sp, VY: math.Sin(shotAng) * sp,
 		Damage: dmg, Radius: rad, Life: life, Pierce: pierce, HitIDs: hits,
 		Color: col, Outline: out, IsRail: isRail,
 	})
@@ -1152,7 +1421,7 @@ func (s *GameServer) findTarget(owner *Creature, ox, oy, rng float64) (float64, 
 	bestScore := math.Inf(1)
 	bx, by, found := 0.0, 0.0, false
 	for _, o := range s.creatures {
-		if o.Dead || o.ID == owner.ID {
+		if o.Dead || o.ID == owner.ID || (owner.TeamID > 0 && o.TeamID == owner.TeamID) {
 			continue
 		}
 		dx := math.Max(o.MinX-ox, math.Max(0, ox-o.MaxX))
@@ -1707,20 +1976,23 @@ func (s *GameServer) step(dt float64) {
 			if b.Dead || a.MaxX < b.MinX || a.MinX > b.MaxX || a.MaxY < b.MinY || a.MinY > b.MaxY {
 				continue
 			}
+			sameTeam := a.TeamID > 0 && a.TeamID == b.TeamID
 			bPow := 1 + float64(b.Stats.HP)*0.32 + float64(b.Stats.Drill)*0.22
 			for idx := 0; idx < len(b.Segments); idx++ {
 				sg := &b.Segments[idx]
 				hr := a.HeadR*0.92 + sg.R*0.85
 				if distSq(ax, ay, sg.X, sg.Y) < hr*hr {
-					bMult, aMult := 1.3, 0.82
-					if idx == 0 {
-						bMult, aMult = 1.15, 1.15
-					}
-					s.applyDmg(b, 48*aPow*dt*bMult, a, idx)
-					s.applyDmg(a, (36*bPow/math.Max(0.75, aPow*0.65))*dt*aMult, b, 0)
-					if aPow > bPow*1.12 && b.Mass > 110 && idx > 1 && rand.Float64() < dt*7 {
-						b.Mass = math.Max(100, b.Mass-16)
-						s.spawnOrb(sg.X+randRange(-12, 12), sg.Y+randRange(-12, 12), 11, b.Highlight, 6.2, 0, 0)
+					if !sameTeam {
+						bMult, aMult := 1.3, 0.82
+						if idx == 0 {
+							bMult, aMult = 1.15, 1.15
+						}
+						s.applyDmg(b, 48*aPow*dt*bMult, a, idx)
+						s.applyDmg(a, (36*bPow/math.Max(0.75, aPow*0.65))*dt*aMult, b, 0)
+						if aPow > bPow*1.12 && b.Mass > 110 && idx > 1 && rand.Float64() < dt*7 {
+							b.Mass = math.Max(100, b.Mass-16)
+							s.spawnOrb(sg.X+randRange(-12, 12), sg.Y+randRange(-12, 12), 11, b.Highlight, 6.2, 0, 0)
+						}
 					}
 					d := dist(a.X, a.Y, sg.X, sg.Y)
 					if d == 0 {
@@ -1833,7 +2105,7 @@ func (s *GameServer) step(dt float64) {
 			continue
 		}
 		for _, c := range s.creatures {
-			if c.Dead || c.ID == b.OwnerID || (b.HitIDs != nil && b.HitIDs[c.ID]) {
+			if c.Dead || c.ID == b.OwnerID || (b.TeamID > 0 && c.TeamID == b.TeamID) || (b.HitIDs != nil && b.HitIDs[c.ID]) {
 				continue
 			}
 			if b.X+b.Radius < c.MinX || b.X-b.Radius > c.MaxX || b.Y+b.Radius < c.MinY || b.Y-b.Radius > c.MaxY {
@@ -2113,12 +2385,16 @@ func (s *GameServer) broadcast() {
 					}
 				}
 			}
+			hasTeam := c.TeamID > 0 && c.TeamColorID > 0
 			sz := 4 + 1 + 1 + 1 + 1 + 12 + 28 + 2 + 1 + len(nb) + 2 + len(c.Segments)*15
 			if hasStats {
 				sz += 6
 			}
 			if len(evoOpts) > 0 {
 				sz += 1 + len(evoOpts)
+			}
+			if hasTeam {
+				sz += 5
 			}
 			creaturesBytes += sz
 			segTotalBytes += len(c.Segments)
@@ -2217,7 +2493,7 @@ func (s *GameServer) broadcast() {
 		totalLen := 1 + 4 + 1 + plyBytes + lbBytes +
 			2 + creaturesBytes +
 			2 + len(visOrbs)*11 +
-			2 + len(visBullets)*10 +
+			2 + len(visBullets)*11 +
 			2 + len(metaVeins)*14 +
 			2 + len(visVeins)*15 +
 			2 + len(removedVeins)*4
@@ -2262,6 +2538,10 @@ func (s *GameServer) broadcast() {
 			}
 			if len(vc.evoOptions) > 0 {
 				cf |= 8
+			}
+			hasTeam := c.TeamID > 0 && c.TeamColorID > 0
+			if hasTeam {
+				cf |= 16
 			}
 			buf[off+5] = cf
 			buf[off+6] = byte(clampInt(c.Level, 0, 255))
@@ -2308,6 +2588,11 @@ func (s *GameServer) broadcast() {
 					off++
 				}
 			}
+			if hasTeam {
+				buf[off] = c.TeamColorID
+				putU32(buf[off+1:off+5], uint32(c.TeamID))
+				off += 5
+			}
 			putU16(buf[off:off+2], uint16(len(c.Segments)))
 			off += 2
 			for _, sg := range c.Segments {
@@ -2349,7 +2634,8 @@ func (s *GameServer) broadcast() {
 			putU16(buf[off+2:off+4], quantU16Coord(b.Y))
 			putU16(buf[off+4:off+6], uint16(clamp(math.Round(b.Radius*10), 0, 65535)))
 			putU32(buf[off+6:off+10], uint32(b.OwnerID))
-			off += 10
+			buf[off+10] = b.TeamColorID
+			off += 11
 		}
 
 		putU16(buf[off:off+2], uint16(len(metaVeins)))
@@ -2387,6 +2673,11 @@ func (s *GameServer) broadcast() {
 		}
 
 		cl.trySend(buf[:off])
+	}
+	if s.teamsDirty || s.worldTime-s.lastTeamsMeta >= 0.5 {
+		s.teamsDirty = false
+		s.lastTeamsMeta = s.worldTime
+		s.broadcastTeamsMeta()
 	}
 }
 
@@ -2468,6 +2759,7 @@ func main() {
 			gridInts[i] = int(v)
 		}
 		initMsg, _ := json.Marshal(map[string]any{"type": "initMap", "grid": gridInts})
+		srv.teamsDirty = true
 		srv.mu.Unlock()
 		cl.trySend(initMsg)
 
@@ -2488,6 +2780,7 @@ func main() {
 		// Reader loop
 		defer func() {
 			srv.mu.Lock()
+			srv.removeClientFromTeam(cl)
 			if cl.CreatureID != 0 {
 				if c := srv.findCreatureByID(cl.CreatureID); c != nil {
 					c.Dead = true
@@ -2583,6 +2876,34 @@ func main() {
 						srv.evolve(c, id)
 					}
 				}
+				srv.mu.Unlock()
+			case "createTeam":
+				srv.mu.Lock()
+				srv.createTeamForClient(cl)
+				srv.broadcastTeamsMeta()
+				srv.mu.Unlock()
+			case "joinTeam":
+				tid := 0
+				if v, ok := msg["teamId"].(float64); ok {
+					tid = int(v)
+				}
+				srv.mu.Lock()
+				srv.joinTeamForClient(cl, tid)
+				srv.broadcastTeamsMeta()
+				srv.mu.Unlock()
+			case "cycleTeam", "switchTeam":
+				dir := 1
+				if v, ok := msg["dir"].(float64); ok && v < 0 {
+					dir = -1
+				}
+				srv.mu.Lock()
+				srv.cycleTeamForClient(cl, dir)
+				srv.broadcastTeamsMeta()
+				srv.mu.Unlock()
+			case "leaveTeam":
+				srv.mu.Lock()
+				srv.removeClientFromTeam(cl)
+				srv.broadcastTeamsMeta()
 				srv.mu.Unlock()
 			}
 		}
