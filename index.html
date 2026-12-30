@@ -728,7 +728,7 @@
   function drawHeadTurret(c,id,r,rec,col,out,ang){
     const w=CLASSES[id].headWeapon;c.save();c.rotate(ang);const x=-(rec||0);
     if(w==='twin'){const hw=r*.22,off=hw;rectBar(c,x+r*.06,-off,r*.92,hw);rectBar(c,x+r*.06,off,r*.92,hw);}
-    else if(w==='heavy_twin'){const hw=r*.20,off=hw;rectBar(c,x+r*.06,-off,r*.72,hw,'#85909c');rectBar(c,x+r*.06,off,r*.72,hw,'#85909c');rectBar(c,x+r*.06,0,r*.52,r*.12,'#5e6975');}
+    else if(w==='heavy_twin'){const hw=r*.21,sideOff=hw*2;rectBar(c,x-r*.08,-sideOff,r*.92,hw,'#85909c');rectBar(c,x-r*.08,sideOff,r*.92,hw,'#85909c');rectBar(c,x+r*.06,0,r*1.24,hw,'#99a4b0');}
     else if(w==='sniper'){rectBar(c,x,0,r*1.85,r*.24);c.fillStyle='#4e5863';c.fillRect(x+r*1.25,-r*.26,r*.22,r*.52);}
     else if(w==='rail'){rectBar(c,x,0,r*2.08,r*.28,'#818f9e');c.fillStyle='#5eeeff';c.fillRect(x+r*.55,-r*.2,r*1.36,r*.12);c.fillRect(x+r*.55,r*.08,r*1.36,r*.12);}
     else if(w==='machine'){flareBar(c,x+r*.06,r*.26,r*.46,r*1.18,'#99a4b0');}
