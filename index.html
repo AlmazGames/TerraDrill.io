@@ -127,27 +127,41 @@
   .death-stat-val{font-size:19px;font-weight:700;color:#ffe270}
   .death-stat-lbl{font-size:11px;font-weight:500;color:rgba(255,255,255,.8)}
   
-  #teamWrap{position:fixed;top:14px;right:14px;z-index:35;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:300px;pointer-events:auto}
-  #createTeamBtn{height:38px;padding:0 16px;border-radius:3px;border:2px solid #146a91;background:#249ed6;color:#ffffff;font-family:var(--font);font-size:13px;font-weight:700;letter-spacing:.7px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.35)}
-  #createTeamBtn:hover{background:#2eb2ed}
-  #createTeamBtn:active{background:#1b82b2}
-  #teamBox{background:transparent;color:#ffffff;text-align:right;font-size:13px;line-height:1.45;text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9);display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-  #teamStatus{font-size:12.5px;font-weight:700;color:#ffe270}
-  #teamInvite{font-size:11.5px;font-weight:700;color:#7de8ff;cursor:pointer;text-decoration:underline;word-break:break-all;max-width:290px}
-  #teamInvite:hover{color:#b5f4ff}
-  #teamCopied{font-size:11px;font-weight:700;color:#67eb7a}
-  #teamTitle{font-size:12.5px;font-weight:700;color:#ffffff;margin-top:2px}
-  #teamMembers{display:flex;flex-direction:column;align-items:flex-end;font-size:12.5px;font-weight:500;color:#ffffff}
-  #teamChatMessages{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-top:4px;max-width:290px;width:100%}
-  .team-chat-msg{font-size:12px;font-weight:500;color:#ffffff;text-align:right;text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9);word-break:break-word;opacity:1;transition:opacity 0.6s ease}
-  .team-chat-msg.fade-out{opacity:0}
-  #teamChatRow{display:flex;align-items:center;gap:4px;margin-top:2px}
-  #teamChatInput{width:170px;height:28px;padding:0 8px;border-radius:3px;border:1.5px solid rgba(255,255,255,.28);background:rgba(20,20,22,.58);color:#ffffff;font-family:var(--font);font-size:12px;font-weight:500;outline:none;user-select:text;-webkit-user-select:text}
-  #teamChatInput::placeholder{color:rgba(255,255,255,.6)}
-  #teamChatInput:focus{border-color:#7de8ff;background:rgba(20,20,22,.78)}
-  #teamChatSend{width:28px;height:28px;border-radius:3px;border:1.5px solid rgba(255,255,255,.28);background:rgba(36,158,214,.78);color:#ffffff;font-size:12px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
-  #teamChatSend:hover{background:rgba(46,178,237,.92)}
-  #teamChatSend:active{background:rgba(27,130,178,.95)}
+  /* Teams UI (Menu & HUD) */
+  #teamActions{width:min(330px,90vw);display:flex;gap:10px;align-items:center;justify-content:space-between}
+  .team-btn{flex:1;height:40px;border-radius:5px;font-family:var(--font);font-size:13.5px;font-weight:700;letter-spacing:.7px;color:#fff;cursor:pointer;text-shadow:-1.5px -1.5px 0 #1a1a1a,1.5px -1.5px 0 #1a1a1a,-1.5px 1.5px 0 #1a1a1a,1.5px 1.5px 0 #1a1a1a;transition:filter .12s ease,transform .08s ease}
+  .team-btn:active:not(:disabled){transform:translateY(1px)}
+  .team-btn:hover:not(:disabled){filter:brightness(1.08)}
+  #joinTeamBtn{background:#7c5cc4;border:2px solid #53388f}
+  #joinTeamBtn:disabled{background:#55585e;border:2px solid #3a3d42;color:#a0a4ab;cursor:default;text-shadow:none;filter:none;opacity:1}
+  #createTeamBtn{background:#6ec46e;border:2px solid #468c46}
+
+  #menuTeamPanel{width:min(330px,90vw);background:rgba(22,23,28,.88);border:2px solid #3a3d42;border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 6px 18px rgba(0,0,0,.38)}
+  .team-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .team-head-left{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#fff}
+  .team-color-dot{width:12px;height:12px;border-radius:50%;border:1.5px solid rgba(0,0,0,.65);flex-shrink:0}
+  .team-nav{display:flex;align-items:center;gap:4px}
+  .team-arrow{width:26px;height:24px;border-radius:4px;border:1.5px solid #4a4e57;background:#2f323a;color:#fff;font-size:11px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+  .team-arrow:hover{background:#3d414b}
+  .team-members-list{display:flex;flex-direction:column;gap:5px}
+  .team-member-row{display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:4px;padding:5px 8px}
+  .team-member-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;font-weight:700;color:#fff}
+  .team-member-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:165px}
+  .team-member-status{font-size:10.5px;font-weight:700;color:#d6d9df;white-space:nowrap}
+  .team-member-status.in-menu{color:#9ca3af}
+  .team-hp-bar{width:100%;height:5px;border-radius:999px;background:rgba(0,0,0,.55);overflow:hidden}
+  .team-hp-fill{height:100%;border-radius:999px;transition:width .18s ease}
+  #leaveTeamBtn{width:100%;height:32px;border-radius:4px;border:2px solid #8a3838;background:#c45151;color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.7px;cursor:pointer}
+  #leaveTeamBtn:hover{background:#d45f5f}
+
+  #hudTeamPanel{position:fixed;top:142px;right:14px;z-index:12;width:214px;background:rgba(20,21,26,.78);border:1.5px solid #2a2c32;border-radius:6px;padding:7px 8px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+  #hudTeamPanel .team-head-left{font-size:11.5px}
+  #hudTeamPanel .team-color-dot{width:10px;height:10px}
+  #hudTeamPanel .team-member-row{padding:3px 6px;gap:2px}
+  #hudTeamPanel .team-member-top{font-size:11px}
+  #hudTeamPanel .team-member-name{max-width:110px}
+  #hudTeamPanel .team-member-status{font-size:9.5px}
+  #hudTeamPanel .team-hp-bar{height:4px}
   @media(max-width:960px){#upgradePanel{position:fixed;left:14px;bottom:14px;width:190px}#leaderboard{position:fixed;top:14px;right:14px;width:176px;padding:0;border:none;background:transparent}#minimapInfo{bottom:136px}#minimapTitle{font-size:14px}#debugStats{font-size:11px}#minimapWrap{position:fixed;bottom:14px;right:14px;width:118px;height:118px;border-radius:50%;padding:0;background:transparent;border:2px solid #222}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
 
   #menuServerInfo{position:fixed;top:14px;left:14px;z-index:32;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;text-align:left}
@@ -179,6 +193,15 @@
     <div class="lb-title">Топ-5 по массе</div>
     <div id="lbRows"></div>
   </div>
+  <div id="hudTeamPanel" class="hidden">
+    <div class="team-panel-head">
+      <div class="team-head-left">
+        <span class="team-color-dot" id="hudTeamDot"></span>
+        <span id="hudTeamCount">TEAM 1/5</span>
+      </div>
+    </div>
+    <div class="team-members-list" id="hudTeamMembers"></div>
+  </div>
   <div id="minimapInfo">
     <div id="debugStats" class="hidden"></div>
     <div id="minimapTitle">TerraDrill.io</div>
@@ -201,25 +224,28 @@
 
 <div id="startOverlay" class="overlay-screen">
   <div id="menuServerInfo"><div>server: europe</div><div id="menuPlayersText">players: 0</div></div>
-  <div id="teamWrap">
-    <button id="createTeamBtn" type="button">СОЗДАТЬ КОМАНДУ</button>
-    <div id="teamBox" class="hidden">
-      <div id="teamStatus" class="hidden"></div>
-      <div id="teamInvite" class="hidden" title="Нажми, чтобы скопировать"></div>
-      <div id="teamCopied" class="hidden">Скопировано!</div>
-      <div id="teamTitle" class="hidden">Твоя команда:</div>
-      <div id="teamMembers"></div>
-      <div id="teamChatMessages"></div>
-      <div id="teamChatRow">
-        <input id="teamChatInput" type="text" maxlength="60" placeholder="Написать в чат..." enterkeyhint="send" autocomplete="off" spellcheck="false">
-        <button id="teamChatSend" type="button" title="Отправить">➤</button>
-      </div>
-    </div>
-  </div>
   <div class="menu-card">
     <div class="game-logo">TerraDrill<span>.io</span></div>
     <input id="nicknameInput" type="text" maxlength="16" placeholder="Введите ваш ник..." autocomplete="off" spellcheck="false">
     <button id="playBtn" class="play-btn">PLAY</button>
+    <div id="teamActions">
+      <button id="joinTeamBtn" class="team-btn" type="button" disabled>JOIN TEAM</button>
+      <button id="createTeamBtn" class="team-btn" type="button">CREATE TEAM</button>
+    </div>
+    <div id="menuTeamPanel" class="hidden">
+      <div class="team-panel-head">
+        <div class="team-head-left">
+          <span class="team-color-dot" id="menuTeamDot"></span>
+          <span id="menuTeamCount">TEAM 1/5</span>
+        </div>
+        <div class="team-nav hidden" id="menuTeamNav">
+          <button id="prevTeamBtn" class="team-arrow" type="button" title="Предыдущая команда">◄</button>
+          <button id="nextTeamBtn" class="team-arrow" type="button" title="Следующая команда">►</button>
+        </div>
+      </div>
+      <div class="team-members-list" id="menuTeamMembers"></div>
+      <button id="leaveTeamBtn" type="button">LEAVE</button>
+    </div>
   </div>
 </div>
 
@@ -270,6 +296,19 @@
     rail_serpent:{id:'rail_serpent',name:'Rail-Serpent',tier:2,desc:'Пробивные гипер-снаряды и макс. обзор',zoom:0.65,drillType:'rail',turretInterval:3,headWeapon:'rail',segmentWeapon:'rail_turret',evolvesTo:[]},
     gatling_serpent:{id:'gatling_serpent',name:'Gatling-Serpent',tier:2,desc:'Трёхствольный Гатлинг и град снарядов',zoom:0.82,drillType:'triple_narrow',turretInterval:3,headWeapon:'gatling',segmentWeapon:'gatling_turret',evolvesTo:[]}
   };
+
+  const TEAM_COLORS = [
+    null,
+    '#42d674', // 1
+    '#b46bff', // 2
+    '#ff9a2e', // 3
+    '#2ee6d6', // 4
+    '#ff5eb8', // 5
+    '#f2d638', // 6
+    '#a2e635', // 7
+    '#ff7675'  // 8
+  ];
+  let teamState = { teamCount: 0, isJoined: false, teamId: 0, color: '#42d674', totalSlots: 5, members: [] };
 
   const VEIN_TYPES = {
     amber:{r:14,color:'#f59f2a',glow:'#ffd080',sides:4},
@@ -443,7 +482,7 @@
     if(typeof msg.players==='number'){serverPlayers=msg.players;const mp=document.getElementById('menuPlayersText');if(mp)mp.textContent='players: '+serverPlayers;}
     if(Array.isArray(msg.lb))lbData=msg.lb;
     orbs=msg.orbs||[];
-    bullets=(msg.bullets||[]).map(b=>{const isMyB=(b.ownerId!==undefined?b.ownerId===myRemoteId:(b.owner!==undefined?b.owner===myRemoteId:false));if(b.ownerId!==undefined||b.owner!==undefined){const bc=isMyB?'#24a8e6':'#e64a4a';return{...b,color:bc,outline:shadeHex(bc,-36)};}return b;});
+    bullets=(msg.bullets||[]).map(b=>{const isMyB=(b.ownerId!==undefined?b.ownerId===myRemoteId:(b.owner!==undefined?b.owner===myRemoteId:false));const tc=(b.teamColorId>0&&TEAM_COLORS[b.teamColorId])?TEAM_COLORS[b.teamColorId]:null;if(tc||b.ownerId!==undefined||b.owner!==undefined){const bc=tc||(isMyB?'#24a8e6':'#e64a4a');return{...b,color:bc,outline:shadeHex(bc,-36)};}return b;});
     oreVeins=(msg.oreVeins||[]).map(v=>({...v,def:VEIN_TYPES[v.type]||VEIN_TYPES.amber}));
     const prevMap=new Map(creatures.map(c=>[c.id,c]));
     const next=[];
@@ -451,7 +490,8 @@
       clientInterp.set(rc.id,rc);
       let loc=prevMap.get(rc.id);
       const isMe=(rc.id===myRemoteId);
-      const cCol=isMe?'#24a8e6':'#e64a4a';
+      const tc=(rc.teamColorId>0&&TEAM_COLORS[rc.teamColorId])?TEAM_COLORS[rc.teamColorId]:null;
+      const cCol=tc||(isMe?'#24a8e6':'#e64a4a');
       const cOut=shadeHex(cCol,-36);
       const cHi=shadeHex(cCol,24);
       if(!loc){
@@ -460,7 +500,7 @@
         loc.name=rc.name||loc.name;loc.color=cCol;loc.outline=cOut;loc.highlight=cHi;
         loc.classId=rc.classId;loc.headR=rc.headR;loc.hp=rc.hp;loc.maxHp=rc.maxHp;
         loc.level=rc.level;loc.xp=rc.xp;loc.xpNeeded=rc.xpNeeded;loc.mass=rc.mass;loc.peakMass=rc.peakMass;
-        loc.kills=rc.kills;loc.skillPoints=rc.skillPoints;if(rc.stats)loc.stats=rc.stats;if(Array.isArray(rc.evoOptions))loc.evoOptions=rc.evoOptions;loc.boosting=rc.boosting;
+        loc.teamId=rc.teamId||0;loc.teamColorId=rc.teamColorId||0;loc.kills=rc.kills;loc.skillPoints=rc.skillPoints;if(rc.stats)loc.stats=rc.stats;if(Array.isArray(rc.evoOptions))loc.evoOptions=rc.evoOptions;loc.boosting=rc.boosting;
         loc.flash=rc.flash;loc.recoil=rc.recoil||0;loc.dead=false;loc.isPlayer=rc.id===myRemoteId;
         while(loc.segments.length<rc.segments.length)loc.segments.push({...rc.segments[loc.segments.length]});
         while(loc.segments.length>rc.segments.length)loc.segments.pop();
@@ -522,7 +562,7 @@
       const id=dv.getUint32(off,true);
       const classId=ID_TO_CLASS[u8[off+4]]||'digger';
       const cf=u8[off+5];
-      const boosting=!!(cf&1),flash=!!(cf&2),hasStats=!!(cf&4),hasEvo=!!(cf&8);
+      const boosting=!!(cf&1),flash=!!(cf&2),hasStats=!!(cf&4),hasEvo=!!(cf&8),hasTeam=!!(cf&16);
       const level=u8[off+6],skillPoints=u8[off+7];
       const x=dequantCoord(dv.getUint16(off+8,true));
       const y=dequantCoord(dv.getUint16(off+10,true));
@@ -561,6 +601,12 @@
       }else{
         evoOptions=prevCreatures.get(id)?.evoOptions||[];
       }
+      let teamColorId=0,teamId=0;
+      if(hasTeam){
+        teamColorId=u8[off++];
+        teamId=dv.getUint32(off,true);
+        off+=4;
+      }
       const segCount=dv.getUint16(off,true);off+=2;
       const segments=[];
       const segHp=[];
@@ -578,7 +624,7 @@
         const maxS=s<3?maxHp:Math.max(18,Math.round(maxHp*(0.55-0.35*Math.min(1,Math.max(0,(s-3)/Math.max(1,segCount-4))))));
         segHp.push([Math.round((hpPct/1000)*maxS),maxS,sfl]);
       }
-      csOut.push({id,name,classId,x,y,angle,turretAngle,drillPhase,headR,hp,maxHp,level,xp,xpNeeded,mass,peakMass,kills,skillPoints,stats,evoOptions,boosting,flash,recoil:0,segments,segHp});
+      csOut.push({id,name,classId,teamId,teamColorId,x,y,angle,turretAngle,drillPhase,headR,hp,maxHp,level,xp,xpNeeded,mass,peakMass,kills,skillPoints,stats,evoOptions,boosting,flash,recoil:0,segments,segHp});
     }
     const orbCount=dv.getUint16(off,true);off+=2;
     const orbsOut=[];
@@ -598,8 +644,9 @@
       const by=dequantCoord(dv.getUint16(off+2,true));
       const radius=dv.getUint16(off+4,true)/10;
       const ownerId=dv.getUint32(off+6,true);
-      off+=10;
-      bulletsOut.push({x:bx,y:by,radius,ownerId});
+      const teamColorId=u8[off+10]||0;
+      off+=11;
+      bulletsOut.push({x:bx,y:by,radius,ownerId,teamColorId});
     }
     const metaCount=dv.getUint16(off,true);off+=2;
     for(let i=0;i<metaCount;i++){
@@ -664,6 +711,16 @@
           document.getElementById('dLevel').textContent=String(msg.level||1);
           document.getElementById('dKills').textContent=String(msg.kills||0);
           document.getElementById('dTime').textContent=formatDuration(msg.duration||0);
+        }else if(msg.type==='teamsMeta'){
+          teamState={
+            teamCount:msg.teamCount||0,
+            isJoined:!!msg.isJoined,
+            teamId:msg.teamId||0,
+            color:msg.color||'#42d674',
+            totalSlots:msg.totalSlots||5,
+            members:Array.isArray(msg.members)?msg.members:[]
+          };
+          renderTeamUI();
         }else if(msg.type==='state'){
           applyStatePayload(msg);
         }
@@ -856,7 +913,15 @@
     mmCtx.save();mmCtx.clearRect(0,0,140,140);mmCtx.beginPath();mmCtx.arc(70,70,69,0,Math.PI*2);mmCtx.clip();
     mmCtx.drawImage(Terrain.mmTerrain,0,0);
     const sc=Terrain.mmScale;
-    for(const c of creatures){if(c.dead||c.isPlayer||c.id===myRemoteId)continue;mmCtx.fillStyle='#ff6b6b';mmCtx.beginPath();mmCtx.arc((c.x+ARENA_RADIUS)*sc,(c.y+ARENA_RADIUS)*sc,c.mass>800?3:2.1,0,Math.PI*2);mmCtx.fill();}
+    const myTeamId=(player&&player.teamId)?player.teamId:teamState.teamId;
+    for(const c of creatures){
+      if(c.dead||c.isPlayer||c.id===myRemoteId)continue;
+      const isMate=myTeamId>0&&c.teamId===myTeamId;
+      const mx=(c.x+ARENA_RADIUS)*sc,my=(c.y+ARENA_RADIUS)*sc;
+      mmCtx.beginPath();mmCtx.arc(mx,my,isMate?3.4:(c.mass>800?3:2.1),0,Math.PI*2);
+      mmCtx.fillStyle=isMate?(c.color||'#42d674'):'#ff6b6b';mmCtx.fill();
+      if(isMate){mmCtx.lineWidth=1;mmCtx.strokeStyle='rgba(0,0,0,0.85)';mmCtx.stroke();}
+    }
     if(player&&!player.dead){mmCtx.save();mmCtx.translate((player.x+ARENA_RADIUS)*sc,(player.y+ARENA_RADIUS)*sc);mmCtx.rotate(player.angle);mmCtx.beginPath();mmCtx.moveTo(6.5,0);mmCtx.lineTo(-4.5,-4);mmCtx.lineTo(-2.5,0);mmCtx.lineTo(-4.5,4);mmCtx.closePath();mmCtx.fillStyle='#5eeeff';mmCtx.fill();mmCtx.restore();}
     mmCtx.restore();
   }
@@ -868,8 +933,66 @@
   let showDebugStats=false;
   const hudName=document.getElementById('hudName'),scoreText=document.getElementById('scoreText'),xpFill=document.getElementById('xpBarFill'),xpText=document.getElementById('xpBarText');
 
-  const teamWrap=document.getElementById('teamWrap');
-  if(teamWrap)teamWrap.classList.add('hidden');
+  const teamActionsEl=document.getElementById('teamActions');
+  const joinTeamBtn=document.getElementById('joinTeamBtn');
+  const createTeamBtn=document.getElementById('createTeamBtn');
+  const menuTeamPanel=document.getElementById('menuTeamPanel');
+  const menuTeamDot=document.getElementById('menuTeamDot');
+  const menuTeamCount=document.getElementById('menuTeamCount');
+  const menuTeamNav=document.getElementById('menuTeamNav');
+  const prevTeamBtn=document.getElementById('prevTeamBtn');
+  const nextTeamBtn=document.getElementById('nextTeamBtn');
+  const menuTeamMembers=document.getElementById('menuTeamMembers');
+  const leaveTeamBtn=document.getElementById('leaveTeamBtn');
+  const hudTeamPanel=document.getElementById('hudTeamPanel');
+  const hudTeamDot=document.getElementById('hudTeamDot');
+  const hudTeamCount=document.getElementById('hudTeamCount');
+  const hudTeamMembers=document.getElementById('hudTeamMembers');
+
+  function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+
+  function renderMembersHTML(members, teamColor){
+    return members.map(m=>{
+      const name=escapeHtml(m.name||'Digger');
+      if(m.inGame){
+        const maxHp=Math.max(1,m.maxHp||100);
+        const pct=Math.max(0,Math.min(100,Math.round(((m.hp||0)/maxHp)*100)));
+        const barCol=pct>50?'#5fe062':pct>25?'#f5c738':'#f05656';
+        return `<div class="team-member-row"><div class="team-member-top"><span class="team-member-name" style="color:${teamColor}">${name}</span><span class="team-member-status">LVL ${m.level||1} • ${pct}%</span></div><div class="team-hp-bar"><div class="team-hp-fill" style="width:${pct}%;background:${barCol}"></div></div></div>`;
+      }
+      return `<div class="team-member-row"><div class="team-member-top"><span class="team-member-name" style="color:${teamColor}">${name}</span><span class="team-member-status in-menu">IN MENU</span></div></div>`;
+    }).join('');
+  }
+
+  function renderTeamUI(){
+    const hasTeams=(teamState.teamCount||0)>0;
+    if(joinTeamBtn)joinTeamBtn.disabled=!hasTeams;
+    if(teamState.isJoined){
+      if(teamActionsEl)teamActionsEl.classList.add('hidden');
+      if(menuTeamPanel)menuTeamPanel.classList.remove('hidden');
+      if(menuTeamDot)menuTeamDot.style.background=teamState.color;
+      if(menuTeamCount)menuTeamCount.textContent=`TEAM ${teamState.members.length}/${teamState.totalSlots||5}`;
+      if(menuTeamNav)menuTeamNav.classList.toggle('hidden',(teamState.teamCount||0)<=1);
+      if(menuTeamMembers)menuTeamMembers.innerHTML=renderMembersHTML(teamState.members,teamState.color);
+      if(hudTeamPanel){
+        hudTeamPanel.classList.toggle('hidden',gameMode!=='playing');
+        if(hudTeamDot)hudTeamDot.style.background=teamState.color;
+        if(hudTeamCount)hudTeamCount.textContent=`TEAM ${teamState.members.length}/${teamState.totalSlots||5}`;
+        if(hudTeamMembers)hudTeamMembers.innerHTML=renderMembersHTML(teamState.members,teamState.color);
+      }
+    }else{
+      if(teamActionsEl)teamActionsEl.classList.remove('hidden');
+      if(menuTeamPanel)menuTeamPanel.classList.add('hidden');
+      if(hudTeamPanel)hudTeamPanel.classList.add('hidden');
+    }
+  }
+
+  if(createTeamBtn)createTeamBtn.addEventListener('click',()=>{wsSend({type:'createTeam'});});
+  if(joinTeamBtn)joinTeamBtn.addEventListener('click',()=>{if(!joinTeamBtn.disabled)wsSend({type:'joinTeam'});});
+  if(prevTeamBtn)prevTeamBtn.addEventListener('click',()=>{wsSend({type:'cycleTeam',dir:-1});});
+  if(nextTeamBtn)nextTeamBtn.addEventListener('click',()=>{wsSend({type:'cycleTeam',dir:1});});
+  if(leaveTeamBtn)leaveTeamBtn.addEventListener('click',()=>{wsSend({type:'leaveTeam'});});
+  renderTeamUI();
 
   function showToast(msg){
     if(!toastStack)return;
@@ -974,13 +1097,13 @@
   }
 
   function goToMainMenu(){
-    gameMode='menu';deathOv.classList.add('hidden');hudEl.classList.add('hidden');startOv.classList.remove('hidden');evoKey='';
+    gameMode='menu';deathOv.classList.add('hidden');hudEl.classList.add('hidden');startOv.classList.remove('hidden');evoKey='';renderTeamUI();
   }
 
   function startGame(){
     const raw=nickIn.value.trim();const name=raw||'Digger';lsSet('td_nick',raw);
     wsSend({type:'join',name,vw:viewW,vh:viewH});
-    gameMode='playing';startOv.classList.add('hidden');deathOv.classList.add('hidden');hudEl.classList.remove('hidden');evoKey='';
+    gameMode='playing';startOv.classList.add('hidden');deathOv.classList.add('hidden');hudEl.classList.remove('hidden');evoKey='';renderTeamUI();
   }
 
   function resize(){
