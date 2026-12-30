@@ -806,6 +806,7 @@
   document.getElementById('playBtn').addEventListener('click',startGame);
   document.getElementById('respawnBtn').addEventListener('click',startGame);
   document.getElementById('mainMenuBtn').addEventListener('click',goToMainMenu);
+  document.getElementById('minimapWrap').addEventListener('click',()=>{if(gameMode==='playing'){showDebugStats=!showDebugStats;updateDebugStatsUI();}});
 
   // Mobile Multitouch Controls
   const mobileControlsEl=document.getElementById('mobileControls');
