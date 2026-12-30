@@ -456,7 +456,7 @@
             loc.classId=rc.classId;loc.headR=rc.headR;loc.hp=rc.hp;loc.maxHp=rc.maxHp;
             loc.level=rc.level;loc.xp=rc.xp;loc.xpNeeded=rc.xpNeeded;loc.mass=rc.mass;loc.peakMass=rc.peakMass;
             loc.kills=rc.kills;loc.skillPoints=rc.skillPoints;loc.stats=rc.stats;loc.boosting=rc.boosting;
-            loc.flash=rc.flash;loc.dead=false;loc.isPlayer=rc.id===myRemoteId;
+            loc.flash=rc.flash;loc.recoil=rc.recoil||0;loc.dead=false;loc.isPlayer=rc.id===myRemoteId;
             while(loc.segments.length<rc.segments.length)loc.segments.push({...rc.segments[loc.segments.length]});
             while(loc.segments.length>rc.segments.length)loc.segments.pop();
             for(let s=0;s<loc.segments.length;s++){
@@ -537,7 +537,7 @@
   function rectBar(c,x,y,l,hw,f='#99a4b0'){c.fillStyle=f;c.strokeStyle='#2c333b';c.lineWidth=2.5;c.beginPath();c.roundRect(x,y-hw,l,hw*2,2.5);c.fill();c.stroke();}
   function flareBar(c,x,bh,th,l,f='#99a4b0'){c.fillStyle=f;c.strokeStyle='#2c333b';c.lineWidth=2.5;c.beginPath();c.moveTo(x,-bh);c.lineTo(x+l,-th);c.lineTo(x+l,th);c.lineTo(x,bh);c.closePath();c.lineJoin='round';c.fill();c.stroke();}
   function drawHeadTurret(c,id,r,rec,col,out,ang){
-    const w=CLASSES[id].headWeapon;c.save();c.rotate(ang);const x=-rec;
+    const w=CLASSES[id].headWeapon;c.save();c.rotate(ang);const x=-(rec||0);
     if(w==='twin'){rectBar(c,x,-r*.36,r*1.18,r*.25);rectBar(c,x,r*.36,r*1.18,r*.25);}
     else if(w==='heavy_twin'){rectBar(c,x-2,-r*.42,r*1.28,r*.3,'#85909c');rectBar(c,x-2,r*.42,r*1.28,r*.3,'#85909c');rectBar(c,x+r*.22,0,r*.92,r*.24,'#5e6975');}
     else if(w==='sniper'){rectBar(c,x,0,r*1.85,r*.24);c.fillStyle='#4e5863';c.fillRect(x+r*1.25,-r*.26,r*.22,r*.52);}
@@ -553,7 +553,7 @@
     c.beginPath();c.arc(0,0,r*.52,0,Math.PI*2);c.fillStyle=col;c.fill();c.lineWidth=2.5;c.strokeStyle=out;c.stroke();c.restore();
   }
   function drawSegTurret(c,id,r,rec,col,out,ang){
-    const w=CLASSES[id].segmentWeapon;c.save();c.rotate(ang);const x=-rec;
+    const w=CLASSES[id].segmentWeapon;c.save();c.rotate(ang);const x=-(rec||0);
     if(w==='sniper_turret')rectBar(c,x,0,r*1.38,r*.22);
     else if(w==='rail_turret'){rectBar(c,x,0,r*1.5,r*.24,'#7d8a99');c.fillStyle='#5eeeff';c.fillRect(x+r*.52,-r*.08,r*.82,r*.16);}
     else if(w==='heavy_turret')rectBar(c,x,0,r*1.15,r*.34,'#838f9b');
