@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -28,8 +28,9 @@
   }
 
   :root{--font:'UbuntuSans',sans-serif;--bg:rgba(24,22,20,.74);--bd:rgba(255,255,255,.15);--tx:#ffffff}
-  *{box-sizing:border-box;user-select:none;-webkit-user-select:none;margin:0;padding:0;font-family:var(--font)}
-  html,body{width:100%;height:100%;overflow:hidden;background:#1e1814;font-family:var(--font);font-weight:500;color:var(--tx)}
+  *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;margin:0;padding:0;font-family:var(--font)}
+  input,textarea{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+  html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;background:#1e1814;font-family:var(--font);font-weight:500;color:var(--tx)}
   canvas#gameCanvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
   #mobileControls{position:fixed;inset:0;pointer-events:none;z-index:16}
   .joy-zone{position:fixed;width:146px;height:146px;border-radius:50%;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center}
@@ -154,7 +155,7 @@
   #leaveTeamBtn{width:100%;height:32px;border-radius:4px;border:2px solid #8a3838;background:#c45151;color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.7px;cursor:pointer}
   #leaveTeamBtn:hover{background:#d45f5f}
 
-  #hudTeamPanel{position:fixed;top:142px;right:14px;z-index:12;width:214px;background:rgba(20,21,26,.78);border:1.5px solid #2a2c32;border-radius:6px;padding:7px 8px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+  #hudTeamPanel{position:relative;z-index:12;width:214px;background:rgba(20,21,26,.78);border:1.5px solid #2a2c32;border-radius:6px;padding:7px 8px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
   #hudTeamPanel .team-head-left{font-size:11.5px}
   #hudTeamPanel .team-color-dot{width:10px;height:10px}
   #hudTeamPanel .team-member-row{padding:3px 6px;gap:2px}
@@ -164,6 +165,12 @@
   #hudTeamPanel .team-hp-bar{height:4px}
   @media(max-width:960px){#upgradePanel{position:fixed;left:14px;bottom:14px;width:190px}#leaderboard{position:fixed;top:14px;right:14px;width:176px;padding:0;border:none;background:transparent}#minimapInfo{bottom:136px}#minimapTitle{font-size:14px}#debugStats{font-size:11px}#minimapWrap{position:fixed;bottom:14px;right:14px;width:118px;height:118px;border-radius:50%;padding:0;background:transparent;border:2px solid #222}.evo-card{width:128px;padding:7px 7px 8px;border-radius:3px;background:rgba(24,24,28,.92);border:2px solid #666a70;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}}
 
+  
+  #langBtn{position:fixed;bottom:14px;left:14px;z-index:32;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:transparent;cursor:pointer;pointer-events:auto;transition:filter .12s ease,transform .08s ease}
+  #langBtn:hover{filter:brightness(1.12);transform:scale(1.06)}
+  #langBtn:active{transform:scale(0.96)}
+  #langFlag{display:inline-flex;padding:2.5px;background:#00123b;box-shadow:0 3px 8px rgba(0,0,0,.45)}
+  #langBtn svg{width:51px;height:33px;border-radius:0;display:block;flex-shrink:0}
   #menuServerInfo{position:fixed;top:14px;left:14px;z-index:32;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;text-align:left}
   #loadingOverlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(20,16,13,0.72);backdrop-filter:blur(2px);pointer-events:auto;opacity:1;transition:opacity 0.9s cubic-bezier(0.4,0,0.2,1)}
   #loadingOverlay.fade-out{opacity:0;pointer-events:none}
@@ -185,23 +192,24 @@
   <div id="toastStack"></div>
   <div id="topLeft">
     <div id="evoPanel" class="hidden">
-      <div class="evo-banner" id="evoBanner">★ Доступна эволюция!</div>
+      <div class="evo-banner" id="evoBanner">★ Evolution available!</div>
       <div class="evo-cards" id="evoCards"></div>
+    </div>
+    <div id="hudTeamPanel" class="hidden">
+      <div class="team-panel-head">
+        <div class="team-head-left">
+          <span class="team-color-dot" id="hudTeamDot"></span>
+          <span id="hudTeamCount">TEAM 1/5</span>
+        </div>
+      </div>
+      <div class="team-members-list" id="hudTeamMembers"></div>
     </div>
   </div>
   <div id="leaderboard">
     <div class="lb-title">Топ-5 по массе</div>
     <div id="lbRows"></div>
   </div>
-  <div id="hudTeamPanel" class="hidden">
-    <div class="team-panel-head">
-      <div class="team-head-left">
-        <span class="team-color-dot" id="hudTeamDot"></span>
-        <span id="hudTeamCount">TEAM 1/5</span>
-      </div>
-    </div>
-    <div class="team-members-list" id="hudTeamMembers"></div>
-  </div>
+
   <div id="minimapInfo">
     <div id="debugStats" class="hidden"></div>
     <div id="minimapTitle">TerraDrill.io</div>
@@ -224,6 +232,7 @@
 
 <div id="startOverlay" class="overlay-screen">
   <div id="menuServerInfo"><div>server: europe</div><div id="menuPlayersText">players: 0</div></div>
+  <button id="langBtn" type="button" title="Language"><span id="langFlag"></span></button>
   <div class="menu-card">
     <div class="game-logo">TerraDrill<span>.io</span></div>
     <input id="nicknameInput" type="text" maxlength="16" placeholder="Введите ваш ник..." autocomplete="off" spellcheck="false">
@@ -277,6 +286,327 @@
   const CHUNK_WORLD = 640, CHUNK_COUNT = WORLD_SIZE / CHUNK_WORLD;
   const CHUNK_SCALE = 0.5, CHUNK_PX = CHUNK_WORLD * CHUNK_SCALE;
   const MAX_STAT_LVL = 7;
+
+
+  const LANG_ORDER = ['en', 'uk', 'ru', 'tr', 'de', 'zh', 'pt'];
+  const LANG_FLAGS = {
+    en: '<svg viewBox="0 0 60 40" xmlns="http://www.w3.org/2000/svg"><rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#C8102E" stroke-width="4"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#C8102E" stroke-width="7"/></svg>',
+    uk: '<svg viewBox="0 0 60 40" xmlns="http://www.w3.org/2000/svg"><rect width="60" height="20" fill="#0057B7"/><rect y="20" width="60" height="20" fill="#FFD700"/></svg>',
+    ru: '<svg viewBox="0 0 60 40" xmlns="http://www.w3.org/2000/svg"><rect width="60" height="13.34" fill="#fff"/><rect y="13.33" width="60" height="13.34" fill="#0039A6"/><rect y="26.66" width="60" height="13.34" fill="#D52B1E"/></svg>',
+    tr: '<svg viewBox="0 0 60 40" xmlns="http://www.w3.org/2000/svg"><rect width="60" height="40" fill="#E30A17"/><circle cx="24" cy="20" r="10" fill="#fff"/><circle cx="26.5" cy="20" r="8" fill="#E30A17"/><polygon points="35,20 40.5,21.8 37.1,17.1 37.1,22.9 40.5,18.2" fill="#fff"/></svg>',
+    de: '<svg viewBox="0 0 60 40" xmlns="http://www.w3.org/2000/svg"><rect width="60" height="13.34" fill="#000"/><rect y="13.33" width="60" height="13.34" fill="#DD0000"/><rect y="26.66" width="60" height="13.34" fill="#FFCE00"/></svg>',
+    zh: '<svg viewBox="0 0 60 40" xmlns="http://www.w3.org/2000/svg"><rect width="60" height="40" fill="#DE2910"/><polygon points="10,4 11.7,9.2 17.2,9.2 12.7,12.4 14.4,17.6 10,14.4 5.6,17.6 7.3,12.4 2.8,9.2 8.3,9.2" fill="#FFDE00"/><circle cx="21" cy="5" r="1.4" fill="#FFDE00"/><circle cx="24" cy="9" r="1.4" fill="#FFDE00"/><circle cx="24" cy="14" r="1.4" fill="#FFDE00"/><circle cx="21" cy="18" r="1.4" fill="#FFDE00"/></svg>',
+    pt: '<svg viewBox="0 0 60 40" xmlns="http://www.w3.org/2000/svg"><rect width="60" height="40" fill="#009B3A"/><polygon points="30,4 56,20 30,36 4,20" fill="#FEDF00"/><circle cx="30" cy="20" r="9.5" fill="#002776"/><path d="M21,18.5 Q30,15 39,21.5" stroke="#fff" stroke-width="2" fill="none"/></svg>'
+  };
+  const LANG_BORDERS = { en:'#00123b', uk:'linear-gradient(to bottom,#00336e 0% 50%,#a68b00 50% 100%)', ru:'linear-gradient(to bottom,#9ca3af 0% 33.33%,#002263 33.33% 66.66%,#82140d 66.66% 100%)', tr:'#8a060e', de:'linear-gradient(to bottom,#111111 0% 33.33%,#850000 33.33% 66.66%,#9e7e00 66.66% 100%)', zh:'#87190a', pt:'#005e23' };
+  const LANG_CODES = { en:'ENG', uk:'UA', ru:'RU', tr:'TR', de:'DE', zh:'ZH', pt:'BR' };
+  const I18N = {
+    en: {
+      loading: 'Loading',
+      nickPlaceholder: 'Enter your nickname...',
+      play: 'PLAY',
+      joinTeam: 'JOIN TEAM',
+      createTeam: 'CREATE TEAM',
+      leave: 'LEAVE',
+      team: 'TEAM',
+      inMenu: 'IN MENU',
+      prevTeam: 'Previous team',
+      nextTeam: 'Next team',
+      server: 'server',
+      players: 'players',
+      points: 'Points',
+      score: 'Score',
+      lvl: 'Lvl',
+      destroyed: 'DESTROYED',
+      killedBy: 'Killed by',
+      unknown: 'Unknown',
+      maxMass: 'Max Mass',
+      level: 'Level',
+      kills: 'Kills',
+      timeAlive: 'Time Alive',
+      playAgain: 'PLAY AGAIN',
+      mainMenu: 'MAIN MENU',
+      evoAvail: '★ Evolution available!',
+      evoFinal: '★ Final evolution (Lvl 30)!',
+      evoPick: '★ Choose class (Lvl 15):',
+      connected: 'Connected to server',
+      autoOn: 'Autofire enabled.',
+      autoOff: 'Autofire disabled.',
+      lbTitle: 'Top 5 Mass',
+      stats: { drill:'Drill Speed', speed:'Move Speed', hp:'Max Length/HP', damage:'Turret Damage', reload:'Reload', bulletSpeed:'Bullet Speed' },
+      classDesc: {
+        digger:'Basic drill & 1 cannon',
+        twin_drill:'Twin drill 1.6x & dual cannons',
+        sniper_worm:'Long barrel & wide view',
+        machine_worm:'Rapid machine gun & fast turrets',
+        mega_borer:'Triple drill & heavy cannons',
+        rail_serpent:'Piercing hyper-rounds & max view',
+        gatling_serpent:'Triple Gatling & bullet storm'
+      }
+    },
+    uk: {
+      loading: 'Завантаження',
+      nickPlaceholder: 'Введіть ваш нік...',
+      play: 'ГРАТИ',
+      joinTeam: 'ПРИЄДНАТИСЯ',
+      createTeam: 'СТВОРИТИ',
+      leave: 'ВИЙТИ',
+      team: 'КОМАНДА',
+      inMenu: 'В МЕНЮ',
+      prevTeam: 'Попередня команда',
+      nextTeam: 'Наступна команда',
+      server: 'сервер',
+      players: 'гравців',
+      points: 'Очки',
+      score: 'Рахунок',
+      lvl: 'Рів',
+      destroyed: 'ЗНИЩЕНО',
+      killedBy: 'Знищив',
+      unknown: 'Невідомо',
+      maxMass: 'Макс. маса',
+      level: 'Рівень',
+      kills: 'Вбивств',
+      timeAlive: 'Час життя',
+      playAgain: 'ГРАТИ ЗНОВУ',
+      mainMenu: 'ГОЛОВНЕ МЕНЮ',
+      evoAvail: '★ Доступна еволюція!',
+      evoFinal: '★ Фінальна еволюція (Рів. 30)!',
+      evoPick: '★ Обери клас (Рів. 15):',
+      connected: 'Підключено до сервера',
+      autoOn: 'Автовогонь увімкнено.',
+      autoOff: 'Автовогонь вимкнено.',
+      lbTitle: 'Топ-5 за масою',
+      stats: { drill:'Швидкість буріння', speed:'Швидкість руху', hp:'Макс. довжина/HP', damage:'Шкода турелей', reload:'Перезарядка', bulletSpeed:'Швидкість снарядів' },
+      classDesc: {
+        digger:'Базовий бур і 1 гармата',
+        twin_drill:'Подвійний бур 1.6x і спарені гармати',
+        sniper_worm:'Довгий ствол і широкий огляд',
+        machine_worm:'Скорострільний кулемет і швидкі турелі',
+        mega_borer:'Потрійний бур і важкі гармати',
+        rail_serpent:'Пробивні гіпер-снаряди і макс. огляд',
+        gatling_serpent:'Триствольний Гатлінг і град куль'
+      }
+    },
+    ru: {
+      loading: 'Загрузка',
+      nickPlaceholder: 'Введите ваш ник...',
+      play: 'ИГРАТЬ',
+      joinTeam: 'ВОЙТИ',
+      createTeam: 'СОЗДАТЬ',
+      leave: 'ВЫЙТИ',
+      team: 'КОМАНДА',
+      inMenu: 'В МЕНЮ',
+      prevTeam: 'Предыдущая команда',
+      nextTeam: 'Следующая команда',
+      server: 'сервер',
+      players: 'игроков',
+      points: 'Очки',
+      score: 'Счёт',
+      lvl: 'Ур',
+      destroyed: 'УНИЧТОЖЕН',
+      killedBy: 'Уничтожил',
+      unknown: 'Неизвестно',
+      maxMass: 'Макс. масса',
+      level: 'Уровень',
+      kills: 'Убийств',
+      timeAlive: 'Время жизни',
+      playAgain: 'ИГРАТЬ СНОВА',
+      mainMenu: 'В ГЛАВНОЕ МЕНЮ',
+      evoAvail: '★ Доступна эволюция!',
+      evoFinal: '★ Финальная эволюция (Ур. 30)!',
+      evoPick: '★ Выбери класс (Ур. 15):',
+      connected: 'Подключено к серверу',
+      autoOn: 'Автоогонь включён.',
+      autoOff: 'Автоогонь выключен.',
+      lbTitle: 'Топ-5 по массе',
+      stats: { drill:'Скорость бурения', speed:'Скорость движения', hp:'Макс. длина/HP', damage:'Урон турелей', reload:'Перезарядка', bulletSpeed:'Скорость снарядов' },
+      classDesc: {
+        digger:'Базовый бур и 1 пушка',
+        twin_drill:'Двойной бур 1.6x и спаренные пушки',
+        sniper_worm:'Длинный ствол и широкий обзор',
+        machine_worm:'Скорострельный пулемёт и быстрые турели',
+        mega_borer:'Тройной бур без замедления + тяж. пушки',
+        rail_serpent:'Пробивные гипер-снаряды и макс. обзор',
+        gatling_serpent:'Трёхствольный Гатлинг и град снарядов'
+      }
+    },
+    tr: {
+      loading: 'Yükleniyor',
+      nickPlaceholder: 'Takma adınızı girin...',
+      play: 'OYNA',
+      joinTeam: 'KATIL',
+      createTeam: 'OLUŞTUR',
+      leave: 'AYRIL',
+      team: 'TAKIM',
+      inMenu: 'MENÜDE',
+      prevTeam: 'Önceki takım',
+      nextTeam: 'Sonraki takım',
+      server: 'sunucu',
+      players: 'oyuncu',
+      points: 'Puan',
+      score: 'Skor',
+      lvl: 'Sv',
+      destroyed: 'YOK EDİLDİ',
+      killedBy: 'Yok eden',
+      unknown: 'Bilinmiyor',
+      maxMass: 'Maks. Kütle',
+      level: 'Seviye',
+      kills: 'Öldürme',
+      timeAlive: 'Hayatta Kalma',
+      playAgain: 'TEKRAR OYNA',
+      mainMenu: 'ANA MENÜ',
+      evoAvail: '★ Evrim mevcut!',
+      evoFinal: '★ Son evrim (Sv 30)!',
+      evoPick: '★ Sınıf seç (Sv 15):',
+      connected: 'Sunucuya bağlandı',
+      autoOn: 'Oto-ateş açık.',
+      autoOff: 'Oto-ateş kapalı.',
+      lbTitle: 'İlk 5 Kütle',
+      stats: { drill:'Delme Hızı', speed:'Hareket Hızı', hp:'Maks. Uzunluk/HP', damage:'Taret Hasarı', reload:'Yeniden Doldurma', bulletSpeed:'Mermi Hızı' },
+      classDesc: {
+        digger:'Temel matkap ve 1 top',
+        twin_drill:'Çift matkap 1.6x ve çift top',
+        sniper_worm:'Uzun namlu ve geniş görüş',
+        machine_worm:'Hızlı makineli ve seri taretler',
+        mega_borer:'Üçlü matkap ve ağır toplar',
+        rail_serpent:'Delici hiper-mermi ve maks. görüş',
+        gatling_serpent:'Üçlü Gatling ve mermi yağmuru'
+      }
+    },
+    de: {
+      loading: 'Lädt',
+      nickPlaceholder: 'Nicknamen eingeben...',
+      play: 'SPIELEN',
+      joinTeam: 'BEITRETEN',
+      createTeam: 'ERSTELLEN',
+      leave: 'VERLASSEN',
+      team: 'TEAM',
+      inMenu: 'IM MENÜ',
+      prevTeam: 'Vorheriges Team',
+      nextTeam: 'Nächstes Team',
+      server: 'server',
+      players: 'spieler',
+      points: 'Punkte',
+      score: 'Punkte',
+      lvl: 'St',
+      destroyed: 'ZERSTÖRT',
+      killedBy: 'Zerstört von',
+      unknown: 'Unbekannt',
+      maxMass: 'Max. Masse',
+      level: 'Level',
+      kills: 'Kills',
+      timeAlive: 'Überlebenszeit',
+      playAgain: 'NOCHMAL SPIELEN',
+      mainMenu: 'HAUPTMENÜ',
+      evoAvail: '★ Evolution verfügbar!',
+      evoFinal: '★ Finale Evolution (St 30)!',
+      evoPick: '★ Klasse wählen (St 15):',
+      connected: 'Mit Server verbunden',
+      autoOn: 'Autofeuer an.',
+      autoOff: 'Autofeuer aus.',
+      lbTitle: 'Top 5 Masse',
+      stats: { drill:'Bohrgeschw.', speed:'Bewegungsgeschw.', hp:'Max. Länge/HP', damage:'Turmschaden', reload:'Nachladen', bulletSpeed:'Kugelgeschw.' },
+      classDesc: {
+        digger:'Basisbohrer & 1 Kanone',
+        twin_drill:'Doppelbohrer 1.6x & Zwillingskanone',
+        sniper_worm:'Langer Lauf & weite Sicht',
+        machine_worm:'Schnelles MG & flinke Türme',
+        mega_borer:'Dreifachbohrer & schwere Kanonen',
+        rail_serpent:'Durchdringende Hyper-Schüsse',
+        gatling_serpent:'Dreifach-Gatling & Kugelhagel'
+      }
+    },
+    zh: {
+      loading: '加载中',
+      nickPlaceholder: '输入你的昵称...',
+      play: '开始',
+      joinTeam: '加入队伍',
+      createTeam: '创建队伍',
+      leave: '离开',
+      team: '队伍',
+      inMenu: '在菜单中',
+      prevTeam: '上一队',
+      nextTeam: '下一队',
+      server: '服务器',
+      players: '玩家',
+      points: '点数',
+      score: '分数',
+      lvl: '等级',
+      destroyed: '已摧毁',
+      killedBy: '击杀者',
+      unknown: '未知',
+      maxMass: '最大质量',
+      level: '等级',
+      kills: '击杀',
+      timeAlive: '存活时间',
+      playAgain: '再玩一次',
+      mainMenu: '主菜单',
+      evoAvail: '★ 可进化！',
+      evoFinal: '★ 最终进化 (30级)！',
+      evoPick: '★ 选择职业 (15级)：',
+      connected: '已连接到服务器',
+      autoOn: '自动射击已开启。',
+      autoOff: '自动射击已关闭。',
+      lbTitle: '质量前5名',
+      stats: { drill:'钻头速度', speed:'移动速度', hp:'最大长度/生命', damage:'炮塔伤害', reload:'装填速度', bulletSpeed:'子弹速度' },
+      classDesc: {
+        digger:'基础钻头与1门火炮',
+        twin_drill:'双钻头1.6x与双联火炮',
+        sniper_worm:'长枪管与宽广视野',
+        machine_worm:'高速机枪与快速炮塔',
+        mega_borer:'三钻头与重型火炮',
+        rail_serpent:'穿透超能弹与最大视野',
+        gatling_serpent:'三管加特林与弹雨'
+      }
+    },
+    pt: {
+      loading: 'Carregando',
+      nickPlaceholder: 'Digite seu apelido...',
+      play: 'JOGAR',
+      joinTeam: 'ENTRAR',
+      createTeam: 'CRIAR',
+      leave: 'SAIR',
+      team: 'EQUIPE',
+      inMenu: 'NO MENU',
+      prevTeam: 'Equipe anterior',
+      nextTeam: 'Próxima equipe',
+      server: 'servidor',
+      players: 'jogadores',
+      points: 'Pontos',
+      score: 'Pontos',
+      lvl: 'Nív',
+      destroyed: 'DESTRUÍDO',
+      killedBy: 'Eliminado por',
+      unknown: 'Desconhecido',
+      maxMass: 'Massa Máx.',
+      level: 'Nível',
+      kills: 'Abates',
+      timeAlive: 'Tempo Vivo',
+      playAgain: 'JOGAR NOVAMENTE',
+      mainMenu: 'MENU PRINCIPAL',
+      evoAvail: '★ Evolução disponível!',
+      evoFinal: '★ Evolução final (Nív 30)!',
+      evoPick: '★ Escolha a classe (Nív 15):',
+      connected: 'Conectado ao servidor',
+      autoOn: 'Tiro automático ativado.',
+      autoOff: 'Tiro automático desativado.',
+      lbTitle: 'Top 5 Massa',
+      stats: { drill:'Veloc. Broca', speed:'Veloc. Mov.', hp:'Comp. Máx./HP', damage:'Dano Torreta', reload:'Recarga', bulletSpeed:'Veloc. Tiro' },
+      classDesc: {
+        digger:'Broca básica e 1 canhão',
+        twin_drill:'Broca dupla 1.6x e canhões duplos',
+        sniper_worm:'Cano longo e visão ampla',
+        machine_worm:'Metralhadora rápida e torretas ágeis',
+        mega_borer:'Broca tripla e canhões pesados',
+        rail_serpent:'Tiros perfurantes e visão máx.',
+        gatling_serpent:'Gatling tripla e chuva de tiros'
+      }
+    }
+  };
+  let currentLang = 'en';
+  const savedLang = (()=>{try{return localStorage.getItem('td_lang')}catch{return null}})();
+  if(savedLang && I18N[savedLang]) currentLang = savedLang;
+  const tr = () => I18N[currentLang] || I18N.en;
 
   const STATS = [
     { key:'drill',       label:'Скорость бурения',  color:'#f2a127' },
@@ -479,7 +809,7 @@
 
   function applyStatePayload(msg){
     worldTime=msg.worldTime||worldTime;
-    if(typeof msg.players==='number'){serverPlayers=msg.players;const mp=document.getElementById('menuPlayersText');if(mp)mp.textContent='players: '+serverPlayers;}
+    if(typeof msg.players==='number'){serverPlayers=msg.players;const mp=document.getElementById('menuPlayersText');if(mp)mp.textContent=tr().players+': '+serverPlayers;}
     if(Array.isArray(msg.lb))lbData=msg.lb;
     orbs=msg.orbs||[];
     bullets=(msg.bullets||[]).map(b=>{const isMyB=(b.ownerId!==undefined?b.ownerId===myRemoteId:(b.owner!==undefined?b.owner===myRemoteId:false));const tc=(b.teamColorId>0&&TEAM_COLORS[b.teamColorId])?TEAM_COLORS[b.teamColorId]:null;if(tc||b.ownerId!==undefined||b.owner!==undefined){const bc=tc||(isMyB?'#24a8e6':'#e64a4a');return{...b,color:bc,outline:shadeHex(bc,-36)};}return b;});
@@ -687,7 +1017,7 @@
     ws=new WebSocket(WS_URL);
     ws.binaryType='arraybuffer';
     ws.onopen=()=>{
-      showToast('Connected to server');
+      showToast(tr().connected);
       hideLoading();
     };
     ws.onclose=()=>{
@@ -706,7 +1036,7 @@
         else if(msg.type==='dead'){
           if(player)player.dead=true;
           gameMode='dead';hudEl.classList.add('hidden');deathOv.classList.remove('hidden');
-          document.getElementById('deathKiller').textContent='Уничтожил: '+(msg.killerName||'Неизвестно');
+          document.getElementById('deathKiller').textContent=tr().killedBy+': '+(msg.killerName||tr().unknown);
           document.getElementById('dScore').textContent=Math.floor(msg.peakMass||0);
           document.getElementById('dLevel').textContent=String(msg.level||1);
           document.getElementById('dKills').textContent=String(msg.kills||0);
@@ -958,9 +1288,9 @@
         const maxHp=Math.max(1,m.maxHp||100);
         const pct=Math.max(0,Math.min(100,Math.round(((m.hp||0)/maxHp)*100)));
         const barCol=pct>50?'#5fe062':pct>25?'#f5c738':'#f05656';
-        return `<div class="team-member-row"><div class="team-member-top"><span class="team-member-name" style="color:${teamColor}">${name}</span><span class="team-member-status">LVL ${m.level||1} • ${pct}%</span></div><div class="team-hp-bar"><div class="team-hp-fill" style="width:${pct}%;background:${barCol}"></div></div></div>`;
+        return `<div class="team-member-row"><div class="team-member-top"><span class="team-member-name" style="color:${teamColor}">${name}</span><span class="team-member-status">${tr().lvl.toUpperCase()} ${m.level||1} • ${pct}%</span></div><div class="team-hp-bar"><div class="team-hp-fill" style="width:${pct}%;background:${barCol}"></div></div></div>`;
       }
-      return `<div class="team-member-row"><div class="team-member-top"><span class="team-member-name" style="color:${teamColor}">${name}</span><span class="team-member-status in-menu">IN MENU</span></div></div>`;
+      return `<div class="team-member-row"><div class="team-member-top"><span class="team-member-name" style="color:${teamColor}">${name}</span><span class="team-member-status in-menu">${tr().inMenu}</span></div></div>`;
     }).join('');
   }
 
@@ -971,13 +1301,13 @@
       if(teamActionsEl)teamActionsEl.classList.add('hidden');
       if(menuTeamPanel)menuTeamPanel.classList.remove('hidden');
       if(menuTeamDot)menuTeamDot.style.background=teamState.color;
-      if(menuTeamCount)menuTeamCount.textContent=`TEAM ${teamState.members.length}/${teamState.totalSlots||5}`;
+      if(menuTeamCount)menuTeamCount.textContent=`${tr().team} ${teamState.members.length}/${teamState.totalSlots||5}`;
       if(menuTeamNav)menuTeamNav.classList.toggle('hidden',(teamState.teamCount||0)<=1);
       if(menuTeamMembers)menuTeamMembers.innerHTML=renderMembersHTML(teamState.members,teamState.color);
       if(hudTeamPanel){
         hudTeamPanel.classList.toggle('hidden',gameMode!=='playing');
         if(hudTeamDot)hudTeamDot.style.background=teamState.color;
-        if(hudTeamCount)hudTeamCount.textContent=`TEAM ${teamState.members.length}/${teamState.totalSlots||5}`;
+        if(hudTeamCount)hudTeamCount.textContent=`${tr().team} ${teamState.members.length}/${teamState.totalSlots||5}`;
         if(hudTeamMembers)hudTeamMembers.innerHTML=renderMembersHTML(teamState.members,teamState.color);
       }
     }else{
@@ -993,6 +1323,60 @@
   if(nextTeamBtn)nextTeamBtn.addEventListener('click',()=>{wsSend({type:'cycleTeam',dir:1});});
   if(leaveTeamBtn)leaveTeamBtn.addEventListener('click',()=>{wsSend({type:'leaveTeam'});});
   renderTeamUI();
+
+  function applyLanguage(){
+    const t = tr();
+    document.documentElement.lang = currentLang;
+    const lf = document.getElementById('langFlag');
+    const lc = document.getElementById('langCode');
+    if(lf) {
+      lf.innerHTML = LANG_FLAGS[currentLang] || LANG_FLAGS.en;
+      lf.style.background = LANG_BORDERS[currentLang] || LANG_BORDERS.en;
+    }
+    if(lc) lc.textContent = LANG_CODES[currentLang] || 'ENG';
+    const lt = document.getElementById('loadingText'); if(lt) lt.textContent = t.loading;
+    if(nickIn) nickIn.placeholder = t.nickPlaceholder;
+    const pb = document.getElementById('playBtn'); if(pb) pb.textContent = t.play;
+    if(joinTeamBtn) joinTeamBtn.textContent = t.joinTeam;
+    if(createTeamBtn) createTeamBtn.textContent = t.createTeam;
+    if(leaveTeamBtn) leaveTeamBtn.textContent = t.leave;
+    if(prevTeamBtn) prevTeamBtn.title = t.prevTeam;
+    if(nextTeamBtn) nextTeamBtn.title = t.nextTeam;
+    const lbT = document.querySelector('.lb-title'); if(lbT) lbT.textContent = t.lbTitle;
+    const dt = document.querySelector('.death-title'); if(dt) dt.textContent = t.destroyed;
+    const dLbls = document.querySelectorAll('.death-stat-lbl');
+    if(dLbls.length>=4){dLbls[0].textContent=t.maxMass;dLbls[1].textContent=t.level;dLbls[2].textContent=t.kills;dLbls[3].textContent=t.timeAlive;}
+    const rb = document.getElementById('respawnBtn'); if(rb) rb.textContent = t.playAgain;
+    const mmb = document.getElementById('mainMenuBtn'); if(mmb) mmb.textContent = t.mainMenu;
+    const msi = document.getElementById('menuServerInfo');
+    if(msi && msi.firstElementChild) msi.firstElementChild.textContent = t.server + ': europe';
+    const mp = document.getElementById('menuPlayersText');
+    if(mp) mp.textContent = t.players + ': ' + serverPlayers;
+    if(spBadge && spBadge.firstChild) spBadge.firstChild.textContent = t.points + ': ';
+    STATS.forEach(st=>{
+      st.label = t.stats[st.key] || st.label;
+      if(statRefs[st.key]){
+        const lblSpan = statRefs[st.key].row.querySelector('.stat-label-wrap span');
+        if(lblSpan) lblSpan.textContent = st.label;
+      }
+    });
+    Object.keys(CLASSES).forEach(cid=>{
+      if(t.classDesc[cid]) CLASSES[cid].desc = t.classDesc[cid];
+    });
+    evoKey = '';
+    renderTeamUI();
+    updateEvoUI();
+    updateHUD();
+  }
+  const langBtnEl = document.getElementById('langBtn');
+  if(langBtnEl){
+    langBtnEl.addEventListener('click', ()=>{
+      const idx = LANG_ORDER.indexOf(currentLang);
+      currentLang = LANG_ORDER[(idx + 1) % LANG_ORDER.length];
+      lsSet('td_lang', currentLang);
+      applyLanguage();
+    });
+  }
 
   function showToast(msg){
     if(!toastStack)return;
@@ -1041,7 +1425,7 @@
     if(opts.length===0){evoPanel.classList.add('hidden');evoKey='';return;}
     const cls=CLASSES[player.classId]||{tier:0};
     const key=player.classId+':'+opts.join(',');if(key===evoKey)return;evoKey=key;
-    evoBanner.textContent=cls.tier===1?'★ Финальная эволюция (Ур. 30)!':'★ Выбери класс (Ур. 15):';
+    evoBanner.textContent=cls.tier===1?tr().evoFinal:tr().evoPick;
     evoCards.innerHTML='';
     opts.forEach(nid=>{
       const nc=CLASSES[nid];if(!nc)return;
@@ -1059,9 +1443,9 @@
     if(gameMode!=='playing'||!player)return;
     updateDebugStatsUI();
     hudName.textContent=player.name||'Digger';
-    scoreText.textContent='Score: '+Math.floor(player.mass);
+    scoreText.textContent=tr().score+': '+Math.floor(player.mass);
     xpFill.style.width=clamp((player.xp/player.xpNeeded)*100,0,100)+'%';
-    xpText.textContent=`Lvl ${player.level} ${CLASSES[player.classId].name}`;
+    xpText.textContent=`${tr().lvl} ${player.level} ${CLASSES[player.classId].name}`;
     updateUpgradeUI();updateEvoUI();
     const top5=lbData.slice(0,5),maxM=top5.length?Math.max(100,top5[0].mass):100;
     const fmtMass=m=>m>=1e9?(m/1e9).toFixed(1)+'kkk':m>=1e6?(m/1e6).toFixed(1)+'kk':m>=1e3?(m/1e3).toFixed(1)+'k':String(Math.floor(m));
@@ -1123,7 +1507,7 @@
     if(e.code==='KeyA'||e.code==='ArrowLeft'){if(!keys.a){keys.a=true;sendInputNow();}}
     if(e.code==='KeyD'||e.code==='ArrowRight'){if(!keys.d){keys.d=true;sendInputNow();}}
     if(e.code==='Space'){e.preventDefault();if(!input.space){input.space=true;sendInputNow();}}
-    if(e.code==='KeyE'&&gameMode==='playing'){autoFire=!autoFire;showToast(autoFire?'Autofire enabled.':'Autofire disabled.');sendInputNow();}
+    if(e.code==='KeyE'&&gameMode==='playing'){autoFire=!autoFire;showToast(autoFire?tr().autoOn:tr().autoOff);sendInputNow();}
     if(e.code==='KeyL'&&gameMode==='playing'){showDebugStats=!showDebugStats;updateDebugStatsUI();}
     if(gameMode==='playing'&&player&&e.key>='1'&&e.key<='6')wsSend({type:'upgrade',key:STATS[Number(e.key)-1].key});
     if(gameMode==='dead'&&e.key==='Enter')startGame();
@@ -1200,6 +1584,15 @@
   }
   document.addEventListener('touchend',handleTouchEnd,{passive:false});
   document.addEventListener('touchcancel',handleTouchEnd,{passive:false});
+  document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
+  document.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
+  document.addEventListener('selectstart', e => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    e.preventDefault();
+  });
+
 
   function loop(now){
     const dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;
@@ -1210,6 +1603,7 @@
     requestAnimationFrame(loop);
   }
 
+  applyLanguage();
   resize();
   Terrain.init();
   const saved=lsGet('td_nick');if(saved)nickIn.value=saved;
