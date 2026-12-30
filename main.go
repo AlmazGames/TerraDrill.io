@@ -536,8 +536,10 @@ type Creature struct {
 	TurretAngle float64
 	Reload      float64
 	Recoil      float64
-	TwinAlt     int
-	GatlingAlt  int
+	TwinAlt         int
+	GatlingAlt      int
+	TripletStage    int
+	TripletSubTimer float64
 	Segments    []Segment
 	Kills       int
 	Dug         int
@@ -1523,6 +1525,19 @@ func (s *GameServer) step(dt float64) {
 			headAim = math.Atan2(ty-c.Y, tx-c.X)
 		}
 		c.TurretAngle = lerpAngle(c.TurretAngle, headAim, math.Min(1, dt*aimSpeed))
+		if cls.HeadWeapon == "heavy_twin" && c.TripletStage == 1 {
+			c.TripletSubTimer -= dt
+			if c.TripletSubTimer <= 0 {
+				ba := c.TurretAngle
+				md := c.HeadR + 12
+				side := c.HeadR * 0.42
+				px, py := -math.Sin(ba)*side, math.Cos(ba)*side
+				s.fireBullet(c, c.X+math.Cos(ba)*(md-2)+px, c.Y+math.Sin(ba)*(md-2)+py, ba, cls.HeadWeapon, 0.92)
+				s.fireBullet(c, c.X+math.Cos(ba)*(md-2)-px, c.Y+math.Sin(ba)*(md-2)-py, ba, cls.HeadWeapon, 0.92)
+				c.Recoil = 7.5
+				c.TripletStage = 0
+			}
+		}
 		if ((isPlayerActive && firing) || (!isPlayerActive && hasTarget)) && c.Reload <= 0 {
 			c.Reload = rlB
 			c.Recoil = 5
@@ -1536,23 +1551,21 @@ func (s *GameServer) step(dt float64) {
 			if cls.HeadWeapon == "sniper" || cls.HeadWeapon == "rail" {
 				md = c.HeadR + 22
 			}
-			if cls.HeadWeapon == "twin" || cls.HeadWeapon == "heavy_twin" {
+			if cls.HeadWeapon == "heavy_twin" {
+				s.fireBullet(c, c.X+math.Cos(ba)*(md+4), c.Y+math.Sin(ba)*(md+4), ba, cls.HeadWeapon, 1.0)
+				subTicks := clamp(rlB*0.42, 10.0/PhysicsHz, 20.0/PhysicsHz)
+				c.TripletStage = 1
+				c.TripletSubTimer = subTicks
+				c.Reload = math.Max(rlB*1.15, subTicks*2.0)
+			} else if cls.HeadWeapon == "twin" {
 				c.TwinAlt ^= 1
 				side := 7.0
-				if cls.HeadWeapon == "heavy_twin" {
-					side = 9
-				}
 				if c.TwinAlt == 0 {
 					side = -side
 				}
 				px, py := -math.Sin(ba)*side, math.Cos(ba)*side
 				s.fireBullet(c, c.X+math.Cos(ba)*md+px, c.Y+math.Sin(ba)*md+py, ba, cls.HeadWeapon, 1)
-				if cls.HeadWeapon == "heavy_twin" {
-					s.fireBullet(c, c.X+math.Cos(ba)*md-px, c.Y+math.Sin(ba)*md-py, ba, cls.HeadWeapon, 0.92)
-					c.Reload = rlB * 1.32
-				} else {
-					c.Reload = rlB * 0.65
-				}
+				c.Reload = rlB * 0.65
 			} else if cls.HeadWeapon == "gatling" {
 				c.GatlingAlt = (c.GatlingAlt + 1) % 3
 				off := float64(c.GatlingAlt-1) * c.HeadR * 0.28
