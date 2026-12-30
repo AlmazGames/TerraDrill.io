@@ -503,10 +503,10 @@
       const td=new TextDecoder();
       for(let i=0;i<lbCount;i++){
         const id=dv.getUint32(off,true);
-        const mass=dv.getUint16(off+4,true);
-        const rgb=(u8[off+6]<<16)|(u8[off+7]<<8)|u8[off+8];
-        const nLen=u8[off+9];
-        off+=10;
+        const mass=dv.getUint32(off+4,true);
+        const rgb=(u8[off+8]<<16)|(u8[off+9]<<8)|u8[off+10];
+        const nLen=u8[off+11];
+        off+=12;
         const name=td.decode(u8.subarray(off,off+nLen));
         off+=nLen;
         lbOut.push({id,name,color:rgbToHex(rgb),mass});
@@ -727,8 +727,8 @@
   function flareBar(c,x,bh,th,l,f='#99a4b0'){c.fillStyle=f;c.strokeStyle='#2c333b';c.lineWidth=2.5;c.beginPath();c.moveTo(x,-bh);c.lineTo(x+l,-th);c.lineTo(x+l,th);c.lineTo(x,bh);c.closePath();c.lineJoin='round';c.fill();c.stroke();}
   function drawHeadTurret(c,id,r,rec,col,out,ang){
     const w=CLASSES[id].headWeapon;c.save();c.rotate(ang);const x=-(rec||0);
-    if(w==='twin'){rectBar(c,x,-r*.36,r*1.18,r*.25);rectBar(c,x,r*.36,r*1.18,r*.25);}
-    else if(w==='heavy_twin'){rectBar(c,x+r*.08,-r*.22,r*.88,r*.22,'#85909c');rectBar(c,x+r*.08,r*.22,r*.88,r*.22,'#85909c');rectBar(c,x+r*.08,0,r*.58,r*.14,'#5e6975');}
+    if(w==='twin'){const hw=r*.22,off=hw;rectBar(c,x+r*.06,-off,r*.92,hw);rectBar(c,x+r*.06,off,r*.92,hw);}
+    else if(w==='heavy_twin'){const hw=r*.20,off=hw;rectBar(c,x+r*.06,-off,r*.72,hw,'#85909c');rectBar(c,x+r*.06,off,r*.72,hw,'#85909c');rectBar(c,x+r*.06,0,r*.52,r*.12,'#5e6975');}
     else if(w==='sniper'){rectBar(c,x,0,r*1.85,r*.24);c.fillStyle='#4e5863';c.fillRect(x+r*1.25,-r*.26,r*.22,r*.52);}
     else if(w==='rail'){rectBar(c,x,0,r*2.08,r*.28,'#818f9e');c.fillStyle='#5eeeff';c.fillRect(x+r*.55,-r*.2,r*1.36,r*.12);c.fillRect(x+r*.55,r*.08,r*1.36,r*.12);}
     else if(w==='machine'){flareBar(c,x+r*.06,r*.26,r*.46,r*1.18,'#99a4b0');}
@@ -797,7 +797,7 @@
 
     for(const b of bullets){
       if(b.x+50<mnX||b.x-50>mxX||b.y+50<mnY||b.y-50>mxY)continue;
-      ctx.beginPath();ctx.arc(b.x,b.y,b.radius,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();ctx.lineWidth=2.3;ctx.strokeStyle=b.outline;ctx.stroke();
+      ctx.beginPath();ctx.arc(b.x,b.y,b.radius*1.28,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();ctx.lineWidth=2.3;ctx.strokeStyle=b.outline;ctx.stroke();
     }
 
     for(const c of creatures){
@@ -925,7 +925,7 @@
     xpText.textContent=`Lvl ${player.level} ${CLASSES[player.classId].name}`;
     updateUpgradeUI();updateEvoUI();
     const top5=lbData.slice(0,5),maxM=top5.length?Math.max(100,top5[0].mass):100;
-    const fmtMass=m=>m>=1000?(m/1000).toFixed(1)+'k':String(Math.floor(m));
+    const fmtMass=m=>m>=1e9?(m/1e9).toFixed(1)+'kkk':m>=1e6?(m/1e6).toFixed(1)+'kk':m>=1e3?(m/1e3).toFixed(1)+'k':String(Math.floor(m));
     lbRows.innerHTML=top5.map(k=>`<div class="lb-row${k.id===myRemoteId?' is-player':''}"><div class="lb-bar" style="width:${(k.mass/maxM)*100}%;background:${k.color}"></div><div class="lb-text">${k.name} — ${fmtMass(k.mass)}</div></div>`).join('');
   }
 
