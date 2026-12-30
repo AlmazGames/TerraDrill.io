@@ -435,14 +435,22 @@ type Segment struct {
 	Y           float64
 	R           float64
 	Angle       float64
-	TurretAngle float64
-	Reload      float64
-	Recoil      float64
+	TurretAngle   float64
+	HeadTargetX   float64
+	HeadTargetY   float64
+	HeadHasTarget bool
+	HeadScanTimer float64
+	Reload        float64
+	Recoil        float64
 	Alt         int
 	HP          float64
 	MaxHP       float64
 	LastDmg     float64
 	Flash       float64
+	TargetX     float64
+	TargetY     float64
+	HasTarget   bool
+	ScanTimer   float64
 }
 
 type StatsMap struct {
@@ -1820,7 +1828,12 @@ func (s *GameServer) step(dt float64) {
 		firing := isPlayerActive && (c.Input.LMB || c.Input.AutoFire)
 		tx, ty, hasTarget := 0.0, 0.0, false
 		if !isPlayerActive {
-			tx, ty, hasTarget = s.findTarget(c, c.X, c.Y, vis)
+			c.HeadScanTimer -= dt
+			if c.HeadScanTimer <= 0 {
+				c.HeadTargetX, c.HeadTargetY, c.HeadHasTarget = s.findTarget(c, c.X, c.Y, vis)
+				c.HeadScanTimer = randRange(0.25, 0.5)
+			}
+			tx, ty, hasTarget = c.HeadTargetX, c.HeadTargetY, c.HeadHasTarget
 		}
 		headAim := c.Angle
 		aimSpeed := 12.0
@@ -1917,9 +1930,13 @@ func (s *GameServer) step(dt float64) {
 				if cls.SegmentWeapon == "sniper_turret" || cls.SegmentWeapon == "rail_turret" {
 					sr = vis * 0.85
 				}
-				stx, sty, ok := s.findTarget(c, sg.X, sg.Y, sr)
-				if ok {
-					sg.TurretAngle = lerpAngle(sg.TurretAngle, math.Atan2(sty-sg.Y, stx-sg.X), math.Min(1, dt*12))
+				sg.ScanTimer -= dt
+				if sg.ScanTimer <= 0 {
+					sg.TargetX, sg.TargetY, sg.HasTarget = s.findTarget(c, sg.X, sg.Y, sr)
+					sg.ScanTimer = randRange(0.25, 0.5)
+				}
+				if sg.HasTarget {
+					sg.TurretAngle = lerpAngle(sg.TurretAngle, math.Atan2(sg.TargetY-sg.Y, sg.TargetX-sg.X), math.Min(1, dt*12))
 					if sg.Reload <= 0 {
 						sg.Reload = rlB * sMult
 						sg.Recoil = rec
@@ -2710,7 +2727,9 @@ func main() {
 				}
 				last = now
 				srv.mu.Lock()
-				srv.step(dt)
+				if len(srv.clients) > 0 {
+					srv.step(dt)
+				}
 				srv.mu.Unlock()
 			case <-bcastTicker.C:
 				srv.mu.Lock()
