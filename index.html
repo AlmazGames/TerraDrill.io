@@ -32,11 +32,32 @@
   html,body{width:100%;height:100%;overflow:hidden;background:#1e1814;font-family:var(--font);font-weight:500;color:var(--tx)}
   canvas#gameCanvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
   #mobileControls{position:fixed;inset:0;pointer-events:none;z-index:16}
-  .joy-zone{position:fixed;width:124px;height:124px;border-radius:50%;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center}
-  #moveJoy{left:22px;bottom:218px}
-  #aimJoy{right:22px;bottom:176px}
-  .joy-base{position:relative;width:108px;height:108px;border-radius:50%;background:rgba(255,255,255,0.12);border:2px solid rgba(255,255,255,0.32);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
-  .joy-stick{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,0.42);border:2px solid rgba(255,255,255,0.72);box-shadow:0 2px 8px rgba(0,0,0,0.35);transform:translate(0px,0px);transition:background 0.1s}
+  .joy-zone{position:fixed;width:146px;height:146px;border-radius:50%;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center}
+  #moveJoy{left:36px;bottom:260px}
+  #aimJoy{right:36px;bottom:260px}
+  .joy-base{position:relative;width:126px;height:126px;border-radius:50%;background:rgba(255,255,255,0.12);border:2px solid rgba(255,255,255,0.32);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
+  .joy-stick{width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,0.42);border:2px solid rgba(255,255,255,0.72);box-shadow:0 2px 8px rgba(0,0,0,0.35);transform:translate(0px,0px);transition:background 0.1s}
+  @media(orientation:portrait){
+    .joy-zone{width:142px;height:142px}
+    .joy-base{width:124px;height:124px}
+    .joy-stick{width:52px;height:52px}
+    #moveJoy{left:28px;bottom:278px}
+    #aimJoy{right:28px;bottom:278px}
+  }
+  @media(orientation:landscape) and (max-width:960px){
+    .joy-zone{width:136px;height:136px}
+    .joy-base{width:118px;height:118px}
+    .joy-stick{width:50px;height:50px}
+    #moveJoy{left:38px;bottom:200px}
+    #aimJoy{right:156px;bottom:64px}
+  }
+  @media(orientation:landscape) and (min-width:961px){
+    .joy-zone{width:154px;height:154px}
+    .joy-base{width:134px;height:134px}
+    .joy-stick{width:58px;height:58px}
+    #moveJoy{left:54px;bottom:236px}
+    #aimJoy{right:186px;bottom:84px}
+  }
   .joy-zone.active .joy-stick{background:rgba(255,255,255,0.68)}
   .hud-layer{position:fixed;inset:0;pointer-events:none;z-index:10}
   .hidden{display:none!important}
