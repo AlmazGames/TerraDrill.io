@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -604,14 +605,18 @@ type Bullet struct {
 }
 
 type Client struct {
-	Conn       *websocket.Conn
-	Send       chan []byte
-	Name       string
-	CreatureID int
-	ViewW      float64
-	ViewH      float64
-	Closed     bool
-	mu         sync.Mutex
+	Conn         *websocket.Conn
+	Send         chan []byte
+	Name         string
+	CreatureID   int
+	ViewW        float64
+	ViewH        float64
+	Closed       bool
+	KnownVeins   map[int]uint32
+	LastLbSent   float64
+	LastLbHash   uint64
+	LastPlyCount int
+	mu           sync.Mutex
 }
 
 func (c *Client) trySend(data []byte) {
@@ -1867,17 +1872,96 @@ type lbEntry struct {
 	Mass  int     `json:"mass"`
 }
 
+var classToID = map[string]uint8{
+	"digger": 0, "twin_drill": 1, "sniper_worm": 2, "machine_worm": 3,
+	"mega_borer": 4, "rail_serpent": 5, "gatling_serpent": 6,
+}
+
+var idToClass = []string{
+	"digger", "twin_drill", "sniper_worm", "machine_worm",
+	"mega_borer", "rail_serpent", "gatling_serpent",
+}
+
+var veinTypeToID = map[string]uint8{
+	"amber": 0, "crystal": 1, "amethyst": 2, "gold": 3, "royal": 4,
+}
+
+var idToVeinType = []string{
+	"amber", "crystal", "amethyst", "gold", "royal",
+}
+
+func colorToRGB24(hex string) uint32 {
+	if len(hex) < 7 || hex[0] != '#' {
+		return 0x24a8e6
+	}
+	n, err := strconv.ParseUint(hex[1:7], 16, 32)
+	if err != nil {
+		return 0x24a8e6
+	}
+	return uint32(n & 0xFFFFFF)
+}
+
+func putU16(b []byte, v uint16)          { binary.LittleEndian.PutUint16(b, v) }
+func putU32(b []byte, v uint32)          { binary.LittleEndian.PutUint32(b, v) }
+func putF32(b []byte, v float32)         { binary.LittleEndian.PutUint32(b, math.Float32bits(v)) }
+func putI16(b []byte, v int16)           { putU16(b, uint16(v)) }
+func putI32(b []byte, v int32)           { putU32(b, uint32(v)) }
+func quantAngle(rad float64) int16       { return int16(math.Round(angleDiff(0, rad) / math.Pi * 32767.0)) }
+func quantU16Coord(v float64) uint16     { return uint16(clamp(math.Round(v+ArenaRadius), 0, 65535)) }
+
+// Binary message types:
+// 0x01 = carveBatch: [1B type=1][2B count][count * (2B x, 2B y, 2B r)]
+// 0x02 = state:
+//   [1B type=2]
+//   [4B worldTime f32]
+//   [1B flags: bit0=hasPlayers, bit1=hasLb]
+//   if hasPlayers: [2B players]
+//   if hasLb: [1B lbCount] + entries([4B id][2B mass][3B rgb][1B nameLen][nameBytes])
+//   [2B creatureCount] + creatures:
+//     [4B id][1B classId][1B flags: bit0=boosting, bit1=flash, bit2=hasStats][1B level][1B skillPoints]
+//     [2B x][2B y][2B angle i16][2B turretAngle i16][2B drillPhase u16][2B headR u16(x10)]
+//     [4B hp f32][4B maxHp f32][4B xp f32][4B xpNeeded f32][4B mass f32][4B peakMass f32][2B kills]
+//     [1B nameLen][nameBytes] (sent when nameLen>0; for bots/static we still send compactly or 0 if unchanged)
+//     if hasStats: [6B drill,speed,hp,damage,reload,bulletSpeed]
+//     [2B segCount] + segs: [2B x][2B y][2B r(x10)][2B angle i16][2B turretAngle i16][2B recoil u16(x10)][2B hpPct u16(0..1000)][1B segFlash]
+//   [2B orbCount] + orbs: [2B x][2B y][2B r(x10)][2B pulse u16][3B rgb]
+//   [2B bulletCount] + bullets: [2B x][2B y][2B radius(x10)][4B ownerId]
+//   [2B veinMetaCount] + veinMeta (only newly seen/changed veins):
+//     [4B id][1B typeId][2B r(x10)][4B maxHp f32][1B flags: bit0=hasAura, bit1=isRainbow][2B rainbowPhase]
+//   [2B veinStateCount] + veinState:
+//     [4B id][2B x][2B y][2B angle i16][2B hpPct u16(0..1000)][1B flash(0..255)][2B po u16]
+//   [2B removedVeinCount] + removedVeinIds([4B id])
+
+func encodeCarveBatchBin(items []CarveItem) []byte {
+	buf := make([]byte, 1+2+len(items)*6)
+	buf[0] = 0x01
+	putU16(buf[1:3], uint16(len(items)))
+	off := 3
+	for _, it := range items {
+		putU16(buf[off:off+2], quantU16Coord(float64(it.X)))
+		putU16(buf[off+2:off+4], quantU16Coord(float64(it.Y)))
+		r := it.R
+		if r < 0 {
+			r = 0
+		}
+		if r > 65535 {
+			r = 65535
+		}
+		putU16(buf[off+4:off+6], uint16(r))
+		off += 6
+	}
+	return buf
+}
+
+
 func (s *GameServer) broadcast() {
 	if len(s.clients) == 0 {
 		s.terrain.CarveBatch = s.terrain.CarveBatch[:0]
 		return
 	}
-	var carveBytes []byte
+	var carveBin []byte
 	if len(s.terrain.CarveBatch) > 0 {
-		carveBytes, _ = json.Marshal(map[string]any{
-			"type":  "carveBatch",
-			"items": s.terrain.CarveBatch,
-		})
+		carveBin = encodeCarveBatchBin(s.terrain.CarveBatch)
 		s.terrain.CarveBatch = s.terrain.CarveBatch[:0]
 	}
 
@@ -1894,16 +1978,24 @@ func (s *GameServer) broadcast() {
 		topN = len(sorted)
 	}
 	lb := make([]lbEntry, topN)
+	var lbHash uint64 = 14695981039346656037
 	for i := 0; i < topN; i++ {
+		mass := int(math.Round(sorted[i].Mass))
 		lb[i] = lbEntry{
 			ID: sorted[i].ID, Name: sorted[i].Name,
-			Color: sorted[i].Color, Mass: int(math.Round(sorted[i].Mass)),
+			Color: sorted[i].Color, Mass: mass,
 		}
+		lbHash ^= uint64(sorted[i].ID) * 1099511628211
+		lbHash ^= uint64(mass) * 1099511628211
 	}
+	plyCount := len(s.clients)
 
 	for cl := range s.clients {
-		if len(carveBytes) > 0 {
-			cl.trySend(carveBytes)
+		if len(carveBin) > 0 {
+			cl.trySend(carveBin)
+		}
+		if cl.KnownVeins == nil {
+			cl.KnownVeins = make(map[int]uint32)
 		}
 		vx, vy, zoom := 0.0, 0.0, 1.0
 		var self *Creature
@@ -1930,7 +2022,24 @@ func (s *GameServer) broadcast() {
 		mnX, mxX := vx-halfW, vx+halfW
 		mnY, mxY := vy-halfH, vy+halfH
 
-		cs := make([]map[string]any, 0, len(s.creatures))
+		sendLb := (s.worldTime-cl.LastLbSent >= 0.6) || (cl.LastLbHash != lbHash)
+		if sendLb {
+			cl.LastLbSent = s.worldTime
+			cl.LastLbHash = lbHash
+		}
+		sendPly := (cl.LastPlyCount != plyCount) || sendLb
+		if sendPly {
+			cl.LastPlyCount = plyCount
+		}
+
+		type visCreature struct {
+			c        *Creature
+			nameB    []byte
+			hasStats bool
+		}
+		visCreatures := make([]visCreature, 0, len(s.creatures))
+		segTotalBytes := 0
+		creaturesBytes := 0
 		for _, c := range s.creatures {
 			if c.Dead {
 				continue
@@ -1938,82 +2047,280 @@ func (s *GameServer) broadcast() {
 			if c.ID != cl.CreatureID && (c.MaxX < mnX || c.MinX > mxX || c.MaxY < mnY || c.MinY > mxY) {
 				continue
 			}
-			segs := make([]map[string]any, len(c.Segments))
-			segHp := make([][3]int, len(c.Segments))
-			for i, sg := range c.Segments {
-				segs[i] = map[string]any{
-					"x":           int(math.Round(sg.X)),
-					"y":           int(math.Round(sg.Y)),
-					"r":           math.Round(sg.R*10) / 10,
-					"angle":       math.Round(sg.Angle*100) / 100,
-					"turretAngle": math.Round(sg.TurretAngle*100) / 100,
-					"recoil":      math.Round(sg.Recoil*10) / 10,
-				}
-				fl := 0
-				if sg.Flash > 0 {
-					fl = 1
-				}
-				segHp[i] = [3]int{int(math.Round(sg.HP)), int(math.Round(math.Max(1, sg.MaxHP))), fl}
+			nb := []byte(c.Name)
+			if len(nb) > 255 {
+				nb = nb[:255]
 			}
-			cs = append(cs, map[string]any{
-				"id": c.ID, "name": c.Name, "color": c.Color, "outline": c.Outline, "highlight": c.Highlight,
-				"classId": c.ClassID, "x": int(math.Round(c.X)), "y": int(math.Round(c.Y)),
-				"angle": math.Round(c.Angle*100) / 100, "turretAngle": math.Round(c.TurretAngle*100) / 100,
-				"drillPhase": math.Round(c.DrillPhase*100) / 100, "headR": math.Round(c.HeadR*10) / 10,
-				"hp": int(math.Round(c.HP)), "maxHp": int(math.Round(c.MaxHP)), "level": c.Level,
-				"xp": int(math.Round(c.XP)), "xpNeeded": int(math.Round(c.XPNeeded)),
-				"mass": int(math.Round(c.Mass)), "peakMass": int(math.Round(c.PeakMass)),
-				"kills": c.Kills, "skillPoints": c.SkillPoints, "stats": c.Stats,
-				"boosting": c.Boosting, "flash": c.Flash > 0, "segments": segs, "segHp": segHp,
-			})
+			hasStats := c.ID == cl.CreatureID
+			sz := 4 + 1 + 1 + 1 + 1 + 12 + 28 + 2 + 1 + len(nb) + 2 + len(c.Segments)*15
+			if hasStats {
+				sz += 6
+			}
+			creaturesBytes += sz
+			segTotalBytes += len(c.Segments)
+			visCreatures = append(visCreatures, visCreature{c: c, nameB: nb, hasStats: hasStats})
 		}
 
-		orbsOut := make([]map[string]any, 0, 64)
+		visOrbs := make([]*Orb, 0, 64)
 		for _, o := range s.orbs {
 			if o.X < mnX || o.X > mxX || o.Y < mnY || o.Y > mxY {
 				continue
 			}
-			orbsOut = append(orbsOut, map[string]any{
-				"x": int(math.Round(o.X)), "y": int(math.Round(o.Y)),
-				"r": math.Round(o.R*10) / 10, "color": o.Color, "pulse": math.Round(o.Pulse*100) / 100,
-			})
+			visOrbs = append(visOrbs, o)
 		}
 
-		bulletsOut := make([]map[string]any, 0, 32)
+		visBullets := make([]*Bullet, 0, 32)
 		for _, b := range s.bullets {
 			if b.X < mnX || b.X > mxX || b.Y < mnY || b.Y > mxY {
 				continue
 			}
-			bulletsOut = append(bulletsOut, map[string]any{
-				"x": int(math.Round(b.X)), "y": int(math.Round(b.Y)),
-				"radius": math.Round(b.Radius*10) / 10, "color": b.Color, "outline": b.Outline,
-			})
+			visBullets = append(visBullets, b)
 		}
 
-		veinsOut := make([]map[string]any, 0, 48)
+		type veinMetaItem struct {
+			v      *OreVein
+			typeID uint8
+			flags  uint8
+		}
+		visVeins := make([]*OreVein, 0, 48)
+		metaVeins := make([]veinMetaItem, 0, 8)
+		activeVeinIDs := make(map[int]bool, 64)
 		for _, v := range s.oreVeins {
 			if v.X+v.R*2 < mnX || v.X-v.R*2 > mxX || v.Y+v.R*2 < mnY || v.Y-v.R*2 > mxY {
 				continue
 			}
-			veinsOut = append(veinsOut, map[string]any{
-				"id": v.ID, "type": v.Type, "x": int(math.Round(v.X)), "y": int(math.Round(v.Y)),
-				"r": v.R, "hp": int(math.Round(v.HP)), "maxHp": int(math.Round(v.MaxHP)),
-				"hasAura": v.HasAura, "isRainbow": v.IsRainbow, "angle": math.Round(v.Angle*100) / 100,
-				"flash": math.Round(v.Flash*100) / 100, "po": math.Round(v.PO*100) / 100, "rainbowPhase": int(v.RainbowPhase),
-			})
+			visVeins = append(visVeins, v)
+			activeVeinIDs[v.ID] = true
+			typeID := veinTypeToID[v.Type]
+			var flags uint8
+			if v.HasAura {
+				flags |= 1
+			}
+			if v.IsRainbow {
+				flags |= 2
+			}
+			sig := uint32(typeID)<<24 | uint32(flags)<<16 | uint32(uint16(v.RainbowPhase))
+			if prev, ok := cl.KnownVeins[v.ID]; !ok || prev != sig {
+				cl.KnownVeins[v.ID] = sig
+				metaVeins = append(metaVeins, veinMetaItem{v: v, typeID: typeID, flags: flags})
+			}
+		}
+		var removedVeins []int
+		for vid := range cl.KnownVeins {
+			if !activeVeinIDs[vid] {
+				delete(cl.KnownVeins, vid)
+				removedVeins = append(removedVeins, vid)
+			}
 		}
 
-		pkt, _ := json.Marshal(map[string]any{
-			"type": "state", "creatures": cs, "orbs": orbsOut, "bullets": bulletsOut,
-			"oreVeins": veinsOut, "lb": lb, "worldTime": math.Round(s.worldTime*100) / 100,
-			"players": len(s.clients),
-		})
-		cl.trySend(pkt)
+		lbBytes := 0
+		lbEntriesB := make([][]byte, len(lb))
+		if sendLb {
+			lbBytes = 1
+			for i, e := range lb {
+				nb := []byte(e.Name)
+				if len(nb) > 255 {
+					nb = nb[:255]
+				}
+				eb := make([]byte, 4+2+3+1+len(nb))
+				putU32(eb[0:4], uint32(e.ID))
+				m := e.Mass
+				if m < 0 {
+					m = 0
+				}
+				if m > 65535 {
+					m = 65535
+				}
+				putU16(eb[4:6], uint16(m))
+				rgb := colorToRGB24(e.Color)
+				eb[6] = byte(rgb >> 16)
+				eb[7] = byte(rgb >> 8)
+				eb[8] = byte(rgb)
+				eb[9] = byte(len(nb))
+				copy(eb[10:], nb)
+				lbEntriesB[i] = eb
+				lbBytes += len(eb)
+			}
+		}
+
+		flags := uint8(0)
+		plyBytes := 0
+		if sendPly {
+			flags |= 1
+			plyBytes = 2
+		}
+		if sendLb {
+			flags |= 2
+		}
+
+		totalLen := 1 + 4 + 1 + plyBytes + lbBytes +
+			2 + creaturesBytes +
+			2 + len(visOrbs)*11 +
+			2 + len(visBullets)*10 +
+			2 + len(metaVeins)*14 +
+			2 + len(visVeins)*15 +
+			2 + len(removedVeins)*4
+
+		buf := make([]byte, totalLen)
+		buf[0] = 0x02
+		putF32(buf[1:5], float32(s.worldTime))
+		buf[5] = flags
+		off := 6
+		if sendPly {
+			pc := plyCount
+			if pc > 65535 {
+				pc = 65535
+			}
+			putU16(buf[off:off+2], uint16(pc))
+			off += 2
+		}
+		if sendLb {
+			buf[off] = byte(len(lbEntriesB))
+			off++
+			for _, eb := range lbEntriesB {
+				copy(buf[off:], eb)
+				off += len(eb)
+			}
+		}
+
+		putU16(buf[off:off+2], uint16(len(visCreatures)))
+		off += 2
+		for _, vc := range visCreatures {
+			c := vc.c
+			putU32(buf[off:off+4], uint32(c.ID))
+			buf[off+4] = classToID[c.ClassID]
+			var cf uint8
+			if c.Boosting {
+				cf |= 1
+			}
+			if c.Flash > 0 {
+				cf |= 2
+			}
+			if vc.hasStats {
+				cf |= 4
+			}
+			buf[off+5] = cf
+			buf[off+6] = byte(clampInt(c.Level, 0, 255))
+			buf[off+7] = byte(clampInt(c.SkillPoints, 0, 255))
+			putU16(buf[off+8:off+10], quantU16Coord(c.X))
+			putU16(buf[off+10:off+12], quantU16Coord(c.Y))
+			putI16(buf[off+12:off+14], quantAngle(c.Angle))
+			putI16(buf[off+14:off+16], quantAngle(c.TurretAngle))
+			putU16(buf[off+16:off+18], uint16(math.Mod(math.Max(0, c.DrillPhase)*100, 65535)))
+			putU16(buf[off+18:off+20], uint16(clamp(math.Round(c.HeadR*10), 0, 65535)))
+			putF32(buf[off+20:off+24], float32(c.HP))
+			putF32(buf[off+24:off+28], float32(c.MaxHP))
+			putF32(buf[off+28:off+32], float32(c.XP))
+			putF32(buf[off+32:off+36], float32(c.XPNeeded))
+			putF32(buf[off+36:off+40], float32(c.Mass))
+			putF32(buf[off+40:off+44], float32(c.PeakMass))
+			kills := c.Kills
+			if kills < 0 {
+				kills = 0
+			}
+			if kills > 65535 {
+				kills = 65535
+			}
+			putU16(buf[off+44:off+46], uint16(kills))
+			off += 46
+			buf[off] = byte(len(vc.nameB))
+			off++
+			copy(buf[off:], vc.nameB)
+			off += len(vc.nameB)
+			if vc.hasStats {
+				buf[off] = byte(c.Stats.Drill)
+				buf[off+1] = byte(c.Stats.Speed)
+				buf[off+2] = byte(c.Stats.HP)
+				buf[off+3] = byte(c.Stats.Damage)
+				buf[off+4] = byte(c.Stats.Reload)
+				buf[off+5] = byte(c.Stats.BulletSpeed)
+				off += 6
+			}
+			putU16(buf[off:off+2], uint16(len(c.Segments)))
+			off += 2
+			for _, sg := range c.Segments {
+				putU16(buf[off:off+2], quantU16Coord(sg.X))
+				putU16(buf[off+2:off+4], quantU16Coord(sg.Y))
+				putU16(buf[off+4:off+6], uint16(clamp(math.Round(sg.R*10), 0, 65535)))
+				putI16(buf[off+6:off+8], quantAngle(sg.Angle))
+				putI16(buf[off+8:off+10], quantAngle(sg.TurretAngle))
+				putU16(buf[off+10:off+12], uint16(clamp(math.Round(sg.Recoil*10), 0, 65535)))
+				hpPct := uint16(clamp(math.Round((sg.HP/math.Max(1, sg.MaxHP))*1000), 0, 1000))
+				putU16(buf[off+12:off+14], hpPct)
+				var sf uint8
+				if sg.Flash > 0 {
+					sf = 1
+				}
+				buf[off+14] = sf
+				off += 15
+			}
+		}
+
+		putU16(buf[off:off+2], uint16(len(visOrbs)))
+		off += 2
+		for _, o := range visOrbs {
+			putU16(buf[off:off+2], quantU16Coord(o.X))
+			putU16(buf[off+2:off+4], quantU16Coord(o.Y))
+			putU16(buf[off+4:off+6], uint16(clamp(math.Round(o.R*10), 0, 65535)))
+			putU16(buf[off+6:off+8], uint16(math.Mod(math.Max(0, o.Pulse)*100, 65535)))
+			rgb := colorToRGB24(o.Color)
+			buf[off+8] = byte(rgb >> 16)
+			buf[off+9] = byte(rgb >> 8)
+			buf[off+10] = byte(rgb)
+			off += 11
+		}
+
+		putU16(buf[off:off+2], uint16(len(visBullets)))
+		off += 2
+		for _, b := range visBullets {
+			putU16(buf[off:off+2], quantU16Coord(b.X))
+			putU16(buf[off+2:off+4], quantU16Coord(b.Y))
+			putU16(buf[off+4:off+6], uint16(clamp(math.Round(b.Radius*10), 0, 65535)))
+			putU32(buf[off+6:off+10], uint32(b.OwnerID))
+			off += 10
+		}
+
+		putU16(buf[off:off+2], uint16(len(metaVeins)))
+		off += 2
+		for _, m := range metaVeins {
+			putU32(buf[off:off+4], uint32(m.v.ID))
+			buf[off+4] = m.typeID
+			putU16(buf[off+5:off+7], uint16(clamp(math.Round(m.v.R*10), 0, 65535)))
+			putF32(buf[off+7:off+11], float32(m.v.MaxHP))
+			buf[off+11] = m.flags
+			putU16(buf[off+12:off+14], uint16(clamp(math.Round(m.v.RainbowPhase), 0, 65535)))
+			off += 14
+		}
+
+		putU16(buf[off:off+2], uint16(len(visVeins)))
+		off += 2
+		for _, v := range visVeins {
+			putU32(buf[off:off+4], uint32(v.ID))
+			putU16(buf[off+4:off+6], quantU16Coord(v.X))
+			putU16(buf[off+6:off+8], quantU16Coord(v.Y))
+			putI16(buf[off+8:off+10], quantAngle(v.Angle))
+			hpPct := uint16(clamp(math.Round((v.HP/math.Max(1, v.MaxHP))*1000), 0, 1000))
+			putU16(buf[off+10:off+12], hpPct)
+			fl := byte(clamp(math.Round(v.Flash*255), 0, 255))
+			buf[off+12] = fl
+			putU16(buf[off+13:off+15], uint16(math.Mod(math.Max(0, v.PO)*100, 65535)))
+			off += 15
+		}
+
+		putU16(buf[off:off+2], uint16(len(removedVeins)))
+		off += 2
+		for _, vid := range removedVeins {
+			putU32(buf[off:off+4], uint32(vid))
+			off += 4
+		}
+
+		cl.trySend(buf[:off])
 	}
 }
 
 var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
+	EnableCompression: true,
+	CheckOrigin:      func(r *http.Request) bool { return true },
 }
 
 func main() {
@@ -2096,7 +2403,11 @@ func main() {
 		go func() {
 			defer cl.close()
 			for msg := range cl.Send {
-				if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+				msgType := websocket.TextMessage
+				if len(msg) > 0 && (msg[0] == 0x01 || msg[0] == 0x02) {
+					msgType = websocket.BinaryMessage
+				}
+				if err := conn.WriteMessage(msgType, msg); err != nil {
 					return
 				}
 			}
