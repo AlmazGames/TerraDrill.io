@@ -213,6 +213,7 @@ type CarveResult struct {
 	Count    int
 	MaxType  uint8
 	Hardness float64
+	TypeCnt  [7]int
 }
 
 type Terrain struct {
@@ -279,6 +280,35 @@ func (t *Terrain) Gen() {
 			}
 		}
 	}
+	// Spawn rare pockets: 4 = gold sand, 5 = peat/coal, 6 = oil/bitumen
+	spawnPocket := func(typ uint8, count int, minR, maxR float64) {
+		for p := 0; p < count; p++ {
+			a := rand.Float64() * math.Pi * 2
+			r := randRange(420, ArenaRadius-280)
+			cx, cy := math.Cos(a)*r, math.Sin(a)*r
+			pr := randRange(minR, maxR)
+			minX := clampInt(int(math.Floor((cx-pr+ArenaRadius)/CellSize)), 0, GridDim-1)
+			maxX := clampInt(int(math.Floor((cx+pr+ArenaRadius)/CellSize)), 0, GridDim-1)
+			minY := clampInt(int(math.Floor((cy-pr+ArenaRadius)/CellSize)), 0, GridDim-1)
+			maxY := clampInt(int(math.Floor((cy+pr+ArenaRadius)/CellSize)), 0, GridDim-1)
+			pr2 := pr * pr
+			for gy := minY; gy <= maxY; gy++ {
+				dy := (float64(gy)+0.5)*CellSize - ArenaRadius - cy
+				for gx := minX; gx <= maxX; gx++ {
+					dx := (float64(gx)+0.5)*CellSize - ArenaRadius - cx
+					if dx*dx+dy*dy <= pr2*randRange(0.7, 1.15) {
+						idx := gy*GridDim + gx
+						if t.Grid[idx] > 0 {
+							t.Grid[idx] = typ
+						}
+					}
+				}
+			}
+		}
+	}
+	spawnPocket(4, 24, 34, 64)
+	spawnPocket(5, 38, 42, 78)
+	spawnPocket(6, 20, 32, 58)
 	copy(t.BaseGrid, t.Grid)
 }
 
@@ -308,18 +338,30 @@ func (t *Terrain) GetCell(wx, wy float64) uint8 {
 	return t.Grid[gy*GridDim+gx]
 }
 
+func cellHardness(c uint8) float64 {
+	switch c {
+	case 1:
+		return 1.0
+	case 2:
+		return 3.0
+	case 3:
+		return 6.6
+	case 4:
+		return 0.6
+	case 5:
+		return 1.8
+	case 6:
+		return 1.4
+	default:
+		return 0
+	}
+}
+
 func (t *Terrain) SampleHardness(wx, wy, rad float64) float64 {
 	pts := [5][2]float64{{wx, wy}, {wx + rad*0.55, wy}, {wx - rad*0.55, wy}, {wx, wy + rad*0.55}, {wx, wy - rad*0.55}}
 	s := 0.0
 	for _, p := range pts {
-		c := t.GetCell(p[0], p[1])
-		if c == 1 {
-			s += 1
-		} else if c == 2 {
-			s += 1.9
-		} else if c >= 3 {
-			s += 2.7
-		}
+		s += cellHardness(t.GetCell(p[0], p[1]))
 	}
 	return s / 5.0
 }
@@ -332,6 +374,7 @@ func (t *Terrain) Carve(wx, wy, rad float64) CarveResult {
 	r2 := rad * rad
 	count := 0
 	var maxType uint8
+	var typeCnt [7]int
 	hSum := 0.0
 	for gy := minY; gy <= maxY; gy++ {
 		cy := (float64(gy)+0.5)*CellSize - ArenaRadius
@@ -345,29 +388,24 @@ func (t *Terrain) Carve(wx, wy, rad float64) CarveResult {
 				if cell != 0 {
 					t.Grid[idx] = 0
 					count++
+					if cell < 7 {
+						typeCnt[cell]++
+					}
 					if cell > maxType {
 						maxType = cell
 					}
-					if cell == 1 {
-						hSum += 1
-					} else if cell == 2 {
-						hSum += 2.2
-					} else {
-						hSum += 3.2
-					}
+					hSum += cellHardness(cell)
 					if t.BaseGrid[idx] > 0 {
 						t.RegenState[idx] = &RegenCell{
 							Idx: idx, GX: gx, GY: gy, WX: cx, WY: cy,
-							Type: t.BaseGrid[idx], Timer: 7.0, Fill: 0,
+							Type: t.BaseGrid[idx], Timer: 4.0, Fill: 0,
 						}
 					}
 				} else if reg, ok := t.RegenState[idx]; ok {
 					if reg.Fill > 0 {
 						reg.Fill = 0
-						reg.Timer = 7.0
-					} else if reg.Timer < 5 {
-						reg.Timer = 7.0
 					}
+					reg.Timer = 4.0
 				}
 			}
 		}
@@ -383,7 +421,7 @@ func (t *Terrain) Carve(wx, wy, rad float64) CarveResult {
 	if count > 0 {
 		hardness = hSum / float64(count)
 	}
-	return CarveResult{Count: count, MaxType: maxType, Hardness: hardness}
+	return CarveResult{Count: count, MaxType: maxType, Hardness: hardness, TypeCnt: typeCnt}
 }
 
 func (t *Terrain) UpdateRegen(dt float64, creatures []*Creature) {
@@ -548,8 +586,12 @@ type Creature struct {
 	Y           float64
 	Angle       float64
 	TargetAngle float64
-	DrillPhase  float64
-	DrillSpin   float64
+	DrillPhase    float64
+	DrillSpin     float64
+	DrillHeat     float64
+	SmolderTimer  float64
+	OilSlowTimer  float64
+	OilBoostTimer float64
 	Level       int
 	XP          float64
 	XPNeeded    float64
@@ -1680,6 +1722,16 @@ func (s *GameServer) step(dt float64) {
 			s.updateBotAI(c, dt)
 			c.Boosting = c.AIBoost && c.Mass > 125
 		}
+		if c.OilBoostTimer > 0 {
+			c.OilBoostTimer = math.Max(0, c.OilBoostTimer-dt)
+		}
+		if c.OilSlowTimer > 0 {
+			c.OilSlowTimer = math.Max(0, c.OilSlowTimer-dt)
+		}
+		forcedOilBoost := c.OilBoostTimer > 0
+		if forcedOilBoost {
+			c.Boosting = true
+		}
 
 		turnRate := 4.8
 		if c.Boosting {
@@ -1693,12 +1745,19 @@ func (s *GameServer) step(dt float64) {
 		tR := c.HeadR * cls.DrillWidthMult
 		hard := s.terrain.SampleHardness(dxT, dyT, tR)
 		slow := 1.0
-		if hard > 0 && !cls.IgnoreTerrainSlow {
+		if hard > 0 {
 			boostBonus := 0.0
 			if c.Boosting {
 				boostBonus = 0.25
 			}
-			slow = clamp(1/(1+hard*0.72/(1+float64(c.Stats.Drill)*0.14+boostBonus)), 0.34, 1)
+			effHard := hard
+			if cls.IgnoreTerrainSlow {
+				effHard = hard * 0.25
+			}
+			slow = clamp(1/(1+effHard*0.72/(1+float64(c.Stats.Drill)*0.18+boostBonus)), 0.2, 1)
+		}
+		if c.OilSlowTimer > 0 {
+			slow *= 0.82
 		}
 		sp := (205 + float64(c.Stats.Speed)*17) * slow
 		if c.Boosting {
@@ -1714,7 +1773,7 @@ func (s *GameServer) step(dt float64) {
 			c.Y = c.Y / dc * maxD
 		}
 
-		if c.Boosting {
+		if c.Boosting && !forcedOilBoost {
 			dr := math.Max(11, 18-float64(c.Stats.Speed)*0.7) * dt
 			c.Mass = math.Max(100, c.Mass-dr)
 			c.BoostAccum += dr
@@ -1750,13 +1809,65 @@ func (s *GameServer) step(dt float64) {
 		}
 		if dug > 0 {
 			c.Dug += dug
-			xpMult, massMult := 2.1, 0.85
-			if res.MaxType == 3 {
-				xpMult, massMult = 6.5, 2.4
-			} else if res.MaxType == 2 {
-				xpMult, massMult = 4.2, 1.5
+			// Accumulate per-type rewards across head + body carve
+			var totCnt [7]int
+			for ti := 1; ti < 7; ti++ {
+				totCnt[ti] = res.TypeCnt[ti] + rb.TypeCnt[ti]
 			}
-			s.grantXP(c, float64(dug)*xpMult, float64(dug)*massMult)
+			xpGain, massGain := 0.0, 0.0
+			if totCnt[1] > 0 {
+				xpGain += float64(totCnt[1]) * 2.1
+				massGain += float64(totCnt[1]) * 0.85
+			}
+			if totCnt[2] > 0 {
+				xpGain += float64(totCnt[2]) * 4.2
+				massGain += float64(totCnt[2]) * 1.5
+			}
+			if totCnt[3] > 0 {
+				xpGain += float64(totCnt[3]) * 6.5
+				massGain += float64(totCnt[3]) * 2.4
+			}
+			if totCnt[4] > 0 {
+				xpGain += float64(totCnt[4]) * 21.0
+				massGain += float64(totCnt[4]) * 8.5
+			}
+			if totCnt[5] > 0 {
+				xpGain += float64(totCnt[5]) * 4.2
+				massGain += float64(totCnt[5]) * 1.5
+				c.SmolderTimer = randRange(4.0, 6.0)
+			}
+			if totCnt[6] > 0 {
+				xpGain += float64(totCnt[6]) * 27.3
+				massGain += float64(totCnt[6]) * 11.05
+				c.OilSlowTimer = 1.0
+				c.OilBoostTimer = randRange(2.0, 3.0)
+			}
+			extra := dug - (totCnt[1] + totCnt[2] + totCnt[3] + totCnt[4] + totCnt[5] + totCnt[6])
+			if extra > 0 {
+				xpGain += float64(extra) * 2.1
+				massGain += float64(extra) * 0.85
+			}
+			s.grantXP(c, xpGain, massGain)
+		}
+		// Smoldering peat/coal buff: drip residual XP & mass when not digging hard rock
+		if c.SmolderTimer > 0 {
+			c.SmolderTimer = math.Max(0, c.SmolderTimer-dt)
+			if hard <= 1.0 {
+				s.grantXP(c, 5.5*dt, 2.0*dt)
+			}
+		}
+		// Drill overheat & quadratic damage
+		if hard > 1.0 {
+			coolMit := 1.0 + float64(c.Stats.Drill)*0.08
+			heatRate := ((hard - 1.0) * 0.085) / coolMit
+			c.DrillHeat = math.Min(1.6, c.DrillHeat+heatRate*dt)
+			if c.DrillHeat > 0.8 {
+				h := c.DrillHeat - 0.8
+				dmg := h * h * 4.5 * (hard / 3.0) * dt
+				s.applyDmg(c, dmg, nil, 0)
+			}
+		} else {
+			c.DrillHeat = math.Max(0, c.DrillHeat-dt*0.65)
 		}
 
 		tSegs := getTargetSegs(c)
@@ -2093,6 +2204,23 @@ func (s *GameServer) step(dt float64) {
 		b.X += b.VX * dt
 		b.Y += b.VY * dt
 		b.Life -= dt
+		if cell := s.terrain.GetCell(b.X, b.Y); cell > 0 {
+			h := cellHardness(cell)
+			s.terrain.Carve(b.X, b.Y, b.Radius*1.4)
+			// Heavy bullets (larger radius / rail) penetrate noticeably better
+			pen := clamp((b.Radius/5.2)*0.9, 0.7, 2.2)
+			if b.IsRail {
+				pen *= 1.8
+			}
+			drag := clamp(1.0-(h*0.09/pen)*dt*10.0, 0.35, 0.99)
+			b.VX *= drag
+			b.VY *= drag
+			b.Damage *= clamp(1.0-(h*0.06/pen)*dt*10.0, 0.25, 0.995)
+			b.Life -= (h * 0.45 / pen) * dt
+			if math.Hypot(b.VX, b.VY) < 95.0 {
+				b.Life = 0
+			}
+		}
 		if b.Life <= 0 || math.Hypot(b.X, b.Y) > ArenaRadius {
 			s.bullets = append(s.bullets[:i], s.bullets[i+1:]...)
 			continue
@@ -2403,7 +2531,7 @@ func (s *GameServer) broadcast() {
 				}
 			}
 			hasTeam := c.TeamID > 0 && c.TeamColorID > 0
-			sz := 4 + 1 + 1 + 1 + 1 + 12 + 28 + 2 + 1 + len(nb) + 2 + len(c.Segments)*15
+			sz := 4 + 1 + 1 + 1 + 1 + 12 + 28 + 2 + 1 + 1 + len(nb) + 2 + len(c.Segments)*15
 			if hasStats {
 				sz += 6
 			}
@@ -2583,7 +2711,8 @@ func (s *GameServer) broadcast() {
 				kills = 65535
 			}
 			putU16(buf[off+44:off+46], uint16(kills))
-			off += 46
+			buf[off+46] = byte(clamp(math.Round(c.DrillHeat*255.0), 0, 255))
+			off += 47
 			buf[off] = byte(len(vc.nameB))
 			off++
 			copy(buf[off:], vc.nameB)
