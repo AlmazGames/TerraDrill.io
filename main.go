@@ -569,6 +569,7 @@ type PlayerInput struct {
 type Creature struct {
 	ID          int
 	Name        string
+	NameBytes   []byte
 	SpawnTime   float64
 	IsBot       bool
 	Client      *Client
@@ -691,11 +692,17 @@ type Client struct {
 	ViewW        float64
 	ViewH        float64
 	Closed       bool
-	KnownVeins   map[int]uint32
-	LastLbSent   float64
-	LastLbHash   uint64
-	LastPlyCount int
-	mu           sync.Mutex
+	KnownVeins    map[int]uint32
+	ActiveVeinIDs map[int]bool
+	CarveBuf      []CarveItem
+	VisOrbs       []*Orb
+	VisBullets    []*Bullet
+	VisVeins      []*OreVein
+	RemovedVeins  []int
+	LastLbSent    float64
+	LastLbHash    uint64
+	LastPlyCount  int
+	mu            sync.Mutex
 }
 
 func (c *Client) trySend(data []byte) {
@@ -1086,8 +1093,12 @@ func (s *GameServer) createCreature(name, color string, cl *Client) *Creature {
 	}
 	ang := rand.Float64() * math.Pi * 2
 	branches := []string{"twin_drill", "sniper_worm", "machine_worm"}
+	nameB := []byte(name)
+	if len(nameB) > 255 {
+		nameB = nameB[:255]
+	}
 	c := &Creature{
-		ID: s.nextID, Name: name, SpawnTime: s.worldTime, IsBot: !isPlayer, Client: cl,
+		ID: s.nextID, Name: name, NameBytes: nameB, SpawnTime: s.worldTime, IsBot: !isPlayer, Client: cl,
 		TeamID: teamID, TeamColorID: teamColorID,
 		Color: color, Outline: shadeHex(color, -38), Highlight: shadeHex(color, 28),
 		ClassID: "digger", X: x, Y: y, Angle: ang, TargetAngle: ang, DrillSpin: 10,
@@ -2446,11 +2457,7 @@ func (s *GameServer) broadcast() {
 		s.terrain.CarveBatch = s.terrain.CarveBatch[:0]
 		return
 	}
-	var carveBin []byte
-	if len(s.terrain.CarveBatch) > 0 {
-		carveBin = encodeCarveBatchBin(s.terrain.CarveBatch)
-		s.terrain.CarveBatch = s.terrain.CarveBatch[:0]
-	}
+
 
 	// Build leaderboard top 5
 	sorted := make([]*Creature, 0, len(s.creatures))
@@ -2478,11 +2485,11 @@ func (s *GameServer) broadcast() {
 	plyCount := len(s.clients)
 
 	for cl := range s.clients {
-		if len(carveBin) > 0 {
-			cl.trySend(carveBin)
-		}
 		if cl.KnownVeins == nil {
 			cl.KnownVeins = make(map[int]uint32)
+		}
+		if cl.ActiveVeinIDs == nil {
+			cl.ActiveVeinIDs = make(map[int]bool, 64)
 		}
 		vx, vy, zoom := 0.0, 0.0, 1.0
 		var self *Creature
@@ -2508,6 +2515,22 @@ func (s *GameServer) broadcast() {
 		halfH := (vh/zoom)*0.55 + CullMargin
 		mnX, mxX := vx-halfW, vx+halfW
 		mnY, mxY := vy-halfH, vy+halfH
+
+		if len(s.terrain.CarveBatch) > 0 {
+			cl.CarveBuf = cl.CarveBuf[:0]
+			const carvePad = 300.0
+			cMnX, cMxX := mnX-carvePad, mxX+carvePad
+			cMnY, cMxY := mnY-carvePad, mxY+carvePad
+			for _, it := range s.terrain.CarveBatch {
+				fx, fy := float64(it.X), float64(it.Y)
+				if fx >= cMnX && fx <= cMxX && fy >= cMnY && fy <= cMxY {
+					cl.CarveBuf = append(cl.CarveBuf, it)
+				}
+			}
+			if len(cl.CarveBuf) > 0 {
+				cl.trySend(encodeCarveBatchBin(cl.CarveBuf))
+			}
+		}
 
 		sendLb := (s.worldTime-cl.LastLbSent >= 0.6) || (cl.LastLbHash != lbHash)
 		if sendLb {
@@ -2535,10 +2558,7 @@ func (s *GameServer) broadcast() {
 			if c.ID != cl.CreatureID && (c.MaxX < mnX || c.MinX > mxX || c.MaxY < mnY || c.MinY > mxY) {
 				continue
 			}
-			nb := []byte(c.Name)
-			if len(nb) > 255 {
-				nb = nb[:255]
-			}
+			nb := c.NameBytes
 			hasStats := c.ID == cl.CreatureID
 			var evoOpts []uint8
 			if hasStats {
@@ -2565,36 +2585,38 @@ func (s *GameServer) broadcast() {
 			visCreatures = append(visCreatures, visCreature{c: c, nameB: nb, hasStats: hasStats, evoOptions: evoOpts})
 		}
 
-		visOrbs := make([]*Orb, 0, 64)
+		cl.VisOrbs = cl.VisOrbs[:0]
 		for _, o := range s.orbs {
 			if o.X < mnX || o.X > mxX || o.Y < mnY || o.Y > mxY {
 				continue
 			}
-			visOrbs = append(visOrbs, o)
+			cl.VisOrbs = append(cl.VisOrbs, o)
 		}
+		visOrbs := cl.VisOrbs
 
-		visBullets := make([]*Bullet, 0, 32)
+		cl.VisBullets = cl.VisBullets[:0]
 		for _, b := range s.bullets {
 			if b.X < mnX || b.X > mxX || b.Y < mnY || b.Y > mxY {
 				continue
 			}
-			visBullets = append(visBullets, b)
+			cl.VisBullets = append(cl.VisBullets, b)
 		}
+		visBullets := cl.VisBullets
 
 		type veinMetaItem struct {
 			v      *OreVein
 			typeID uint8
 			flags  uint8
 		}
-		visVeins := make([]*OreVein, 0, 48)
+		cl.VisVeins = cl.VisVeins[:0]
 		metaVeins := make([]veinMetaItem, 0, 8)
-		activeVeinIDs := make(map[int]bool, 64)
+		clear(cl.ActiveVeinIDs)
 		for _, v := range s.oreVeins {
 			if v.X+v.R*2 < mnX || v.X-v.R*2 > mxX || v.Y+v.R*2 < mnY || v.Y-v.R*2 > mxY {
 				continue
 			}
-			visVeins = append(visVeins, v)
-			activeVeinIDs[v.ID] = true
+			cl.VisVeins = append(cl.VisVeins, v)
+			cl.ActiveVeinIDs[v.ID] = true
 			typeID := veinTypeToID[v.Type]
 			var flags uint8
 			if v.HasAura {
@@ -2609,13 +2631,15 @@ func (s *GameServer) broadcast() {
 				metaVeins = append(metaVeins, veinMetaItem{v: v, typeID: typeID, flags: flags})
 			}
 		}
-		var removedVeins []int
+		visVeins := cl.VisVeins
+		cl.RemovedVeins = cl.RemovedVeins[:0]
 		for vid := range cl.KnownVeins {
-			if !activeVeinIDs[vid] {
+			if !cl.ActiveVeinIDs[vid] {
 				delete(cl.KnownVeins, vid)
-				removedVeins = append(removedVeins, vid)
+				cl.RemovedVeins = append(cl.RemovedVeins, vid)
 			}
 		}
+		removedVeins := cl.RemovedVeins
 
 		lbBytes := 0
 		lbEntriesB := make([][]byte, len(lb))
@@ -2839,6 +2863,7 @@ func (s *GameServer) broadcast() {
 
 		cl.trySend(buf[:off])
 	}
+	s.terrain.CarveBatch = s.terrain.CarveBatch[:0]
 	if s.teamsDirty || s.worldTime-s.lastTeamsMeta >= 0.5 {
 		s.teamsDirty = false
 		s.lastTeamsMeta = s.worldTime
@@ -2921,11 +2946,9 @@ func main() {
 		}
 		srv.mu.Lock()
 		srv.clients[cl] = true
-		gridInts := make([]int, len(srv.terrain.Grid))
-		for i, v := range srv.terrain.Grid {
-			gridInts[i] = int(v)
-		}
-		initMsg, _ := json.Marshal(map[string]any{"type": "initMap", "grid": gridInts})
+		initMsg := make([]byte, 1+len(srv.terrain.Grid))
+		initMsg[0] = 0x03
+		copy(initMsg[1:], srv.terrain.Grid)
 		srv.teamsDirty = true
 		srv.mu.Unlock()
 		cl.trySend(initMsg)
@@ -2935,7 +2958,7 @@ func main() {
 			defer cl.close()
 			for msg := range cl.Send {
 				msgType := websocket.TextMessage
-				if len(msg) > 0 && (msg[0] == 0x01 || msg[0] == 0x02) {
+				if len(msg) > 0 && (msg[0] == 0x01 || msg[0] == 0x02 || msg[0] == 0x03) {
 					msgType = websocket.BinaryMessage
 				}
 				if err := conn.WriteMessage(msgType, msg); err != nil {
