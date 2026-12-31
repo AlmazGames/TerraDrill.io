@@ -2214,11 +2214,13 @@ func (s *GameServer) step(dt float64) {
 			pen *= 1.8
 		}
 		carveR := math.Max(6.0, b.Radius*1.1)
+		hitRock := false
 		for st := 1; st <= steps; st++ {
 			t := float64(st) / float64(steps)
 			sx := lerp(px, b.X, t)
 			sy := lerp(py, b.Y, t)
 			if cell := s.terrain.GetCell(sx, sy); cell > 0 {
+				hitRock = true
 				h := cellHardness(cell)
 				s.terrain.Carve(sx, sy, carveR)
 				// Heavy bullets (larger radius / rail) penetrate noticeably better
@@ -2232,6 +2234,8 @@ func (s *GameServer) step(dt float64) {
 					b.Life = 0
 					break
 				}
+			} else if hitRock {
+				s.terrain.CarveBatch = append(s.terrain.CarveBatch, CarveItem{X: int(math.Round(sx)), Y: int(math.Round(sy)), R: int(math.Round(carveR))})
 			}
 		}
 		if b.Life <= 0 || math.Hypot(b.X, b.Y) > ArenaRadius {
