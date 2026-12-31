@@ -474,6 +474,10 @@ type Segment struct {
 	R           float64
 	Angle       float64
 	TurretAngle   float64
+	HeadTargetX   float64
+	HeadTargetY   float64
+	HeadHasTarget bool
+	HeadScanTimer float64
 	Reload        float64
 	Recoil        float64
 	Alt         int
@@ -604,10 +608,6 @@ type Creature struct {
 	BoostAccum  float64
 	HeadR       float64
 	TurretAngle float64
-	HeadTargetX   float64
-	HeadTargetY   float64
-	HeadHasTarget bool
-	HeadScanTimer float64
 	Reload      float64
 	Recoil      float64
 	TwinAlt         int
@@ -2201,24 +2201,37 @@ func (s *GameServer) step(dt float64) {
 	// Bullets
 	for i := len(s.bullets) - 1; i >= 0; i-- {
 		b := s.bullets[i]
+		px, py := b.X, b.Y
 		b.X += b.VX * dt
 		b.Y += b.VY * dt
 		b.Life -= dt
-		if cell := s.terrain.GetCell(b.X, b.Y); cell > 0 {
-			h := cellHardness(cell)
-			s.terrain.Carve(b.X, b.Y, b.Radius*1.4)
-			// Heavy bullets (larger radius / rail) penetrate noticeably better
-			pen := clamp((b.Radius/5.2)*0.9, 0.7, 2.2)
-			if b.IsRail {
-				pen *= 1.8
-			}
-			drag := clamp(1.0-(h*0.09/pen)*dt*10.0, 0.35, 0.99)
-			b.VX *= drag
-			b.VY *= drag
-			b.Damage *= clamp(1.0-(h*0.06/pen)*dt*10.0, 0.25, 0.995)
-			b.Life -= (h * 0.45 / pen) * dt
-			if math.Hypot(b.VX, b.VY) < 95.0 {
-				b.Life = 0
+		moveDist := math.Hypot(b.X-px, b.Y-py)
+		stepSize := math.Max(4.0, b.Radius*0.8)
+		steps := clampInt(int(math.Ceil(moveDist/stepSize)), 1, 12)
+		stepDt := dt / float64(steps)
+		pen := clamp((b.Radius/5.2)*0.9, 0.7, 2.2)
+		if b.IsRail {
+			pen *= 1.8
+		}
+		carveR := math.Max(6.0, b.Radius*1.1)
+		for st := 1; st <= steps; st++ {
+			t := float64(st) / float64(steps)
+			sx := lerp(px, b.X, t)
+			sy := lerp(py, b.Y, t)
+			if cell := s.terrain.GetCell(sx, sy); cell > 0 {
+				h := cellHardness(cell)
+				s.terrain.Carve(sx, sy, carveR)
+				// Heavy bullets (larger radius / rail) penetrate noticeably better
+				drag := clamp(1.0-(h*0.09/pen)*stepDt*10.0, 0.35, 0.99)
+				b.VX *= drag
+				b.VY *= drag
+				b.Damage *= clamp(1.0-(h*0.06/pen)*stepDt*10.0, 0.25, 0.995)
+				b.Life -= (h * 0.45 / pen) * stepDt
+				if math.Hypot(b.VX, b.VY) < 95.0 || b.Life <= 0 {
+					b.X, b.Y = sx, sy
+					b.Life = 0
+					break
+				}
 			}
 		}
 		if b.Life <= 0 || math.Hypot(b.X, b.Y) > ArenaRadius {
