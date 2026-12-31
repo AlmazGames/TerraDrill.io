@@ -2206,14 +2206,14 @@ func (s *GameServer) step(dt float64) {
 		b.Y += b.VY * dt
 		b.Life -= dt
 		moveDist := math.Hypot(b.X-px, b.Y-py)
-		stepSize := math.Max(2.5, b.Radius*0.45)
-		steps := clampInt(int(math.Ceil(moveDist/stepSize)), 1, 24)
+		stepSize := math.Max(1.5, b.Radius*0.25)
+		steps := clampInt(int(math.Ceil(moveDist/stepSize)), 1, 32)
 		stepDt := dt / float64(steps)
 		pen := clamp((b.Radius/5.2)*0.9, 0.7, 2.2)
 		if b.IsRail {
 			pen *= 1.8
 		}
-		carveR := math.Max(8.0, b.Radius*1.35)
+		carveR := math.Max(3.0, b.Radius*0.55)
 		hitRock := false
 		for st := 1; st <= steps; st++ {
 			t := float64(st) / float64(steps)
@@ -2224,11 +2224,11 @@ func (s *GameServer) step(dt float64) {
 				h := cellHardness(cell)
 				s.terrain.Carve(sx, sy, carveR)
 				// Heavy bullets (larger radius / rail) penetrate noticeably better
-				drag := clamp(1.0-(h*0.09/pen)*stepDt*10.0, 0.35, 0.99)
+				drag := clamp(1.0-(h*0.225/pen)*stepDt*10.0, 0.35, 0.99)
 				b.VX *= drag
 				b.VY *= drag
 				b.Damage *= clamp(1.0-(h*0.06/pen)*stepDt*10.0, 0.25, 0.995)
-				b.Life -= (h * 0.45 / pen) * stepDt
+				b.Life -= (h * 1.125 / pen) * stepDt
 				if math.Hypot(b.VX, b.VY) < 95.0 || b.Life <= 0 {
 					b.X, b.Y = sx, sy
 					b.Life = 0
