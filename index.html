@@ -32,6 +32,8 @@
   input,textarea{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
   html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;background:#1e1814;font-family:var(--font);font-weight:500;color:var(--tx)}
   canvas#gameCanvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
+  /* === ОТДЕЛЬНЫЙ ПОЛНОЭКРАННЫЙ СЛОЙ ДЛЯ IRIS WIPE ПОВЕРХ ВСЕГО HTML-ИНТЕРФЕЙСА === */
+  canvas#transition-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;display:block}
   #mobileControls{position:fixed;inset:0;pointer-events:none;z-index:16}
   .joy-zone{position:fixed;width:146px;height:146px;border-radius:50%;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center}
   #moveJoy{left:36px;bottom:260px}
@@ -185,31 +187,40 @@
     100%{opacity:1;transform:translateY(0) scale(1)}
   }
 
-  /* === АНИМАЦИЯ 1: Появление главного меню после Loading === */
-  #startOverlay{opacity:1;transition:opacity 0.35s ease}
-  #startOverlay.menu-pre-enter{opacity:0;pointer-events:none}
-  /* Логотип остаётся строго на своём месте по центру (только opacity) */
-  #startOverlay.menu-pre-enter .game-logo{opacity:0}
-  /* Поле ввода никнейма стартует значительно выше (-80px) */
-  #startOverlay.menu-pre-enter #nicknameInput{opacity:0;transform:translateY(-80px)}
-  /* Блок кнопок стартует значительно ниже (+80px) */
-  #startOverlay.menu-pre-enter .menu-buttons-block{opacity:0;transform:translateY(80px)}
-
-  #startOverlay.menu-enter{opacity:1;transition:opacity 0.35s ease}
+  /* === АНИМАЦИЯ 1: Индивидуальный вылет элементов главного меню (без общего fade-in) === */
+  #startOverlay{opacity:1}
+  #startOverlay.menu-pre-enter{opacity:1;pointer-events:none}
+  /* Название игры "TerraDrill.io" сразу на своём месте без движения и без прозрачности */
+  #startOverlay .game-logo,
+  #startOverlay.menu-pre-enter .game-logo,
   #startOverlay.menu-enter .game-logo{
     opacity:1;
-    transition:opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+    transform:none;
+    transition:none;
   }
+  /* Поле ввода ника: вылетает сверху значительно выше (-140px -> 0, opacity: 0 -> 1) */
+  #startOverlay.menu-pre-enter #nicknameInput{
+    opacity:0;
+    transform:translateY(-140px);
+  }
+  /* Блок кнопок (PLAY, JOIN TEAM, CREATE TEAM и меню отряда): вылетают снизу (+140px -> 0, opacity: 0 -> 1) */
+  #startOverlay.menu-pre-enter .menu-buttons-block{
+    opacity:0;
+    transform:translateY(140px);
+  }
+
+  #startOverlay.menu-enter{opacity:1}
   #startOverlay.menu-enter #nicknameInput{
     opacity:1;
     transform:translateY(0);
-    transition:opacity 0.58s cubic-bezier(0.16, 1, 0.3, 1),transform 0.58s cubic-bezier(0.16, 1, 0.3, 1);
+    /* Длительность 0.8s с плавной кривой cubic-bezier(0.16, 1, 0.3, 1) */
+    transition:opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
   }
   #startOverlay.menu-enter .menu-buttons-block{
     opacity:1;
     transform:translateY(0);
-    /* Небольшая задержка 0.08s для плавного fade-in из прозрачности */
-    transition:opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.08s,transform 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.08s;
+    /* Длительность 0.82s с плавной кривой cubic-bezier(0.16, 1, 0.3, 1) */
+    transition:opacity 0.82s cubic-bezier(0.16, 1, 0.3, 1),transform 0.82s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .menu-buttons-block{width:100%;display:flex;flex-direction:column;align-items:center;gap:14px}
 
@@ -310,6 +321,9 @@
     <button id="mainMenuBtn" class="play-btn" style="background:#3a3d42;border-color:#5a5e66">В ГЛАВНОЕ МЕНЮ</button>
   </div>
 </div>
+
+<!-- Отдельный слой-оверлей для круговой анимации перехода (z-index: 9999) -->
+<canvas id="transition-canvas"></canvas>
 
 <script>
 (() => {
@@ -698,6 +712,8 @@
   const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 
   const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
+  // Отдельный Canvas-оверлей для Iris Wipe (рисуется поверх всего HTML UI)
+  const transCanvas=document.getElementById('transition-canvas'),transCtx=transCanvas.getContext('2d');
   const mmCanvas=document.getElementById('minimapCanvas'),mmCtx=mmCanvas.getContext('2d');
 
   const Terrain={
@@ -817,27 +833,38 @@
 
   let viewW=innerWidth,viewH=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
 
-  // === АНИМАЦИИ 2 и 3: Состояние круглой диафрагмы (Iris Wipe) в стиле Digdig.io ===
+  // === АНИМАЦИИ 2 и 3: Двойная круглая диафрагма ("бульк" / Iris Wipe) ===
   const irisState = {
     active: false,       // идёт ли анимация или экран закрыт тёмной заливкой
-    mode: 'none',        // 'none' | 'open' (спавн) | 'close' (гибель)
+    mode: 'none',        // 'none' | 'open' (раскрытие) | 'close' (сужение)
     progress: 0,         // 0..1
-    duration: 0.55,      // длительность (0.55s открытие, 0.4s закрытие)
-    onComplete: null     // коллбэк после завершения (например, показ экрана смерти)
+    duration: 0.45,      // текущая длительность фазы
+    onComplete: null     // коллбэк в момент завершения фазы (например, при radius === 0)
   };
-  function startIrisOpen() {
+  // Плавное раскрытие круга от 0 до краёв экрана
+  function startIrisOpen(duration = 0.45) {
     irisState.active = true;
     irisState.mode = 'open';
     irisState.progress = 0;
-    irisState.duration = 0.55;
+    irisState.duration = duration;
     irisState.onComplete = null;
   }
-  function startIrisClose(onComplete) {
+  // Плавное сужение круга к центру до radius === 0
+  function startIrisClose(onComplete, duration = 0.35) {
     irisState.active = true;
     irisState.mode = 'close';
     irisState.progress = 0;
-    irisState.duration = 0.4;
+    irisState.duration = duration;
     irisState.onComplete = typeof onComplete === 'function' ? onComplete : null;
+  }
+  // Быстрый цикл закрытия и обратного открытия ("бульк") для бесшовных переходов
+  function startIrisTransition(onMidpoint, closeDur = 0.35, openDur = 0.45) {
+    // Блокируем повторный запуск анимации, пока текущий переход не завершится
+    if (irisState.active) return;
+    startIrisClose(() => {
+      if (typeof onMidpoint === 'function') onMidpoint();
+      startIrisOpen(openDur);
+    }, closeDur);
   }
   function updateIris(dt) {
     if (!irisState.active || irisState.mode === 'none') return;
@@ -855,10 +882,14 @@
     }
   }
   function drawIrisOverlay() {
+    // Всегда очищаем верхний слой #transition-canvas перед кадром
+    transCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    transCtx.clearRect(0, 0, viewW, viewH);
     if (!irisState.active) return;
+
     const maxR = Math.hypot(viewW / 2, viewH / 2) + 8;
     const p = irisState.progress;
-    // Плавная кривая ease-out cubic для естественного раскрытия/сужения
+    // Плавная кривая ease-out cubic для раскрытия и ease-in для сужения
     let radius;
     if (irisState.mode === 'open') {
       const ease = 1 - Math.pow(1 - p, 3);
@@ -867,29 +898,28 @@
       const ease = Math.pow(p, 2.2);
       radius = maxR * (1 - ease);
     } else {
-      radius = 0; // экран полностью закрыт после сужения
+      radius = 0; // экран полностью закрыт в #111111 (radius === 0)
     }
     const cx = viewW / 2;
     const cy = viewH / 2;
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Внешний прямоугольник + обратный круг (вырез)
-    ctx.beginPath();
-    ctx.rect(0, 0, viewW, viewH);
+    transCtx.save();
+    // Внешний прямоугольник + обратный круг (вырез) поверх ВСЕГО HTML-интерфейса
+    transCtx.beginPath();
+    transCtx.rect(0, 0, viewW, viewH);
     if (radius > 0.5) {
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2, true);
+      transCtx.arc(cx, cy, radius, 0, Math.PI * 2, true);
     }
-    ctx.fillStyle = '#111111';
-    ctx.fill();
+    transCtx.fillStyle = '#111111';
+    transCtx.fill();
     // Чёрная обводка вокруг расширяющегося/сужающегося круга (3.5px)
     if (radius > 0.5) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2, false);
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
+      transCtx.beginPath();
+      transCtx.arc(cx, cy, radius, 0, Math.PI * 2, false);
+      transCtx.strokeStyle = '#000000';
+      transCtx.lineWidth = 3.5;
+      transCtx.stroke();
     }
-    ctx.restore();
+    transCtx.restore();
   }
   let gameMode='menu',autoFire=false,worldTime=0,lastFrame=performance.now(),fps=60,hudAccum=0,pingMs=0,pingAccum=0,netBytesIn=0,netBytesOut=0,netInBps=0,netOutBps=0,netTimer=0;
   let ws=null,myRemoteId=0,serverPlayers=0,lbData=[];
@@ -1154,14 +1184,15 @@
           document.getElementById('dLevel').textContent=String(msg.level||1);
           document.getElementById('dKills').textContent=String(msg.kills||0);
           document.getElementById('dTime').textContent=formatDuration(msg.duration||0);
-          // === АНИМАЦИЯ 3: Сужение круга (~0.4s), затем fade-in экрана смерти ===
+          // === АНИМАЦИЯ 2: Двойной "бульк" при смерти (сужение ~0.35s -> окно статистики -> расширение ~0.45s) ===
           deathOv.classList.remove('death-visible');
           deathOv.classList.add('hidden');
-          startIrisClose(()=>{
+          startIrisTransition(()=>{
             if(gameMode!=='dead')return;
+            // В момент полного закрытия (radius === 0) сразу показываем статистику поверх Canvas
             deathOv.classList.remove('hidden');
             requestAnimationFrame(()=>deathOv.classList.add('death-visible'));
-          });
+          }, 0.35, 0.45);
         }else if(msg.type==='teamsMeta'){
           teamState={
             teamCount:msg.teamCount||0,
@@ -1604,21 +1635,46 @@
   }
 
   function goToMainMenu(){
-    irisState.active=false;irisState.mode='none';irisState.onComplete=null;
-    gameMode='menu';deathOv.classList.remove('death-visible');deathOv.classList.add('hidden');hudEl.classList.add('hidden');startOv.classList.remove('hidden');evoKey='';renderTeamUI();
+    if(irisState.active)return; // Блокируем повторные клики на время анимации
+    // === АНИМАЦИЯ 3: Полный двойной круговой переход ("бульк") при выходе в главное меню ===
+    // 1. Сужение круга к центру на #transition-canvas до radius === 0 (~0.35 с)
+    // 2. В момент полного закрытия — скрываем окно статистики и открываем главное меню
+    // 3. Сразу после этого — плавное расширение круга обратно (~0.45 с)
+    startIrisTransition(()=>{
+      gameMode='menu';
+      deathOv.classList.remove('death-visible');
+      deathOv.classList.add('hidden');
+      hudEl.classList.add('hidden');
+      startOv.classList.remove('hidden');
+      evoKey='';
+      renderTeamUI();
+    }, 0.35, 0.45);
   }
 
   function startGame(){
-    const raw=nickIn.value.trim();const name=raw||'Digger';lsSet('td_nick',raw);
-    wsSend({type:'join',name,vw:viewW,vh:viewH});
-    gameMode='playing';startOv.classList.add('hidden');deathOv.classList.remove('death-visible');deathOv.classList.add('hidden');hudEl.classList.remove('hidden');evoKey='';renderTeamUI();
-    // === АНИМАЦИЯ 2: Запуск открывающейся круглой диафрагмы (Iris Wipe) ===
-    startIrisOpen();
+    if(irisState.active)return; // Блокируем повторные клики по PLAY / ИГРАТЬ СНОВА на время анимации
+    const enterMatch = () => {
+      const raw=nickIn.value.trim();const name=raw||'Digger';lsSet('td_nick',raw);
+      wsSend({type:'join',name,vw:viewW,vh:viewH});
+      gameMode='playing';
+      startOv.classList.add('hidden');
+      deathOv.classList.remove('death-visible');
+      deathOv.classList.add('hidden');
+      hudEl.classList.remove('hidden');
+      evoKey='';
+      renderTeamUI();
+    };
+    // === АНИМАЦИЯ 2 и 3: Полный двойной круговой переход ("бульк") при нажатии PLAY и "ИГРАТЬ СНОВА" ===
+    // 1. Сначала круг сужается от краёв к центру до radius === 0 (~0.35 с), закрывая экран в #111111
+    // 2. Ровно в момент radius === 0 скрывается меню/статистика и игрок спавнится на карте
+    // 3. Сразу без паузы круг расширяется обратно (~0.45 с), открывая живую игру вокруг бура
+    startIrisTransition(enterMatch, 0.35, 0.45);
   }
 
   function resize(){
     viewW=innerWidth;viewH=innerHeight;dpr=Math.min(devicePixelRatio||1,2);
     canvas.width=Math.round(viewW*dpr);canvas.height=Math.round(viewH*dpr);
+    transCanvas.width=Math.round(viewW*dpr);transCanvas.height=Math.round(viewH*dpr);
   }
   addEventListener('resize',resize);
   canvas.addEventListener('mousemove',e=>{input.mx=e.clientX;input.my=e.clientY;});
