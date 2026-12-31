@@ -2206,14 +2206,14 @@ func (s *GameServer) step(dt float64) {
 		b.Y += b.VY * dt
 		b.Life -= dt
 		moveDist := math.Hypot(b.X-px, b.Y-py)
-		stepSize := math.Max(4.0, b.Radius*0.8)
-		steps := clampInt(int(math.Ceil(moveDist/stepSize)), 1, 12)
+		stepSize := math.Max(2.5, b.Radius*0.45)
+		steps := clampInt(int(math.Ceil(moveDist/stepSize)), 1, 24)
 		stepDt := dt / float64(steps)
 		pen := clamp((b.Radius/5.2)*0.9, 0.7, 2.2)
 		if b.IsRail {
 			pen *= 1.8
 		}
-		carveR := math.Max(6.0, b.Radius*1.1)
+		carveR := math.Max(8.0, b.Radius*1.35)
 		hitRock := false
 		for st := 1; st <= steps; st++ {
 			t := float64(st) / float64(steps)
@@ -2232,9 +2232,11 @@ func (s *GameServer) step(dt float64) {
 				if math.Hypot(b.VX, b.VY) < 95.0 || b.Life <= 0 {
 					b.X, b.Y = sx, sy
 					b.Life = 0
+					s.terrain.CarveBatch = append(s.terrain.CarveBatch, CarveItem{X: int(math.Round(sx)), Y: int(math.Round(sy)), R: int(math.Round(carveR))})
 					break
 				}
-			} else if hitRock {
+			}
+			if hitRock {
 				s.terrain.CarveBatch = append(s.terrain.CarveBatch, CarveItem{X: int(math.Round(sx)), Y: int(math.Round(sy)), R: int(math.Round(carveR))})
 			}
 		}
