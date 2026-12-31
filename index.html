@@ -176,7 +176,7 @@
   #menuServerInfo{position:fixed;top:14px;left:14px;z-index:32;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;text-align:left}
   #menuCredits{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:32;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);text-decoration:underline;pointer-events:auto;cursor:pointer}
   /* === АНИМАЦИЯ 1: Плавный переход Loading (0.25s) -> Main Menu (0.55–0.6s) === */
-  #loadingOverlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(20,16,13,0.72);backdrop-filter:blur(2px);pointer-events:auto;opacity:1;transition:opacity 0.25s ease}
+  #loadingOverlay{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:transparent;pointer-events:none;opacity:1;transition:opacity 0.25s ease}
   #loadingOverlay.fade-out{opacity:0;pointer-events:none}
   #loadingOverlay.is-hidden{display:none!important}
   #loadingText{font-family:var(--font);font-size:clamp(34px,7vw,56px);font-weight:700;letter-spacing:2px;color:#ffffff;text-shadow:-2px -2px 0 #1a1a1a,2px -2px 0 #1a1a1a,-2px 2px 0 #1a1a1a,2px 2px 0 #1a1a1a,0 4px 12px rgba(0,0,0,0.65);opacity:0;transform:translateY(36px) scale(0.96);animation:loadingSlideIn 1.35s cubic-bezier(0.22,1,0.36,1) forwards}
@@ -214,13 +214,13 @@
     opacity:1;
     transform:translateY(0);
     /* Длительность 0.8s с плавной кривой cubic-bezier(0.16, 1, 0.3, 1) */
-    transition:opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    transition:opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
   }
   #startOverlay.menu-enter .menu-buttons-block{
     opacity:1;
     transform:translateY(0);
     /* Длительность 0.82s с плавной кривой cubic-bezier(0.16, 1, 0.3, 1) */
-    transition:opacity 0.82s cubic-bezier(0.16, 1, 0.3, 1),transform 0.82s cubic-bezier(0.16, 1, 0.3, 1);
+    transition:opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .menu-buttons-block{width:100%;display:flex;flex-direction:column;align-items:center;gap:14px}
 
@@ -230,7 +230,7 @@
 </style>
 </head>
 <body>
-<div id="loadingOverlay"><div id="loadingText">Loading</div></div>
+<div id="loadingOverlay" class="fade-out is-hidden"><div id="loadingText">Loading</div></div>
 <canvas id="gameCanvas"></canvas>
 
 <div id="hud" class="hud-layer hidden">
@@ -325,6 +325,7 @@
 <!-- Отдельный слой-оверлей для круговой анимации перехода (z-index: 9999) -->
 <canvas id="transition-canvas"></canvas>
 
+<script src="liveback.js"></script>
 <script>
 (() => {
   'use strict';
@@ -332,6 +333,9 @@
   const WS_URL = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
     ? 'ws://localhost:3000/ws'
     : 'wss://terradrillio-production.up.railway.app/ws';
+  const INFO_URL = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+    ? 'http://localhost:3000/info'
+    : 'https://terradrillio-production.up.railway.app/info';
 
   const ARENA_RADIUS = 4480, WORLD_SIZE = ARENA_RADIUS * 2;
   const CELL_SIZE = 32, GRID_DIM = WORLD_SIZE / CELL_SIZE;
@@ -1155,17 +1159,36 @@
     applyStatePayload({worldTime:wt,players:playersCount,lb:lbOut,creatures:csOut,orbs:orbsOut,bullets:bulletsOut,oreVeins:veinsOut});
   }
 
+  let pendingJoin=false,mapReady=false,intentionalClose=false,loadingTimer=null,infoTimer=null;
+  function sendJoin(){
+    const raw=nickIn.value.trim();const name=raw||'Digger';lsSet('td_nick',raw);
+    wsSend({type:'join',name,vw:viewW,vh:viewH});
+  }
+  function fetchServerInfo(){
+    if(gameMode!=='menu')return;
+    fetch(INFO_URL,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+      if(d&&typeof d.players==='number'){
+        serverPlayers=d.players;
+        const mp=document.getElementById('menuPlayersText');
+        if(mp)mp.textContent=tr().players+': '+serverPlayers;
+      }
+    }).catch(()=>{});
+  }
   function connectWS(){
+    intentionalClose=false;
+    mapReady=false;
     try{if(ws)ws.close();}catch{}
     ws=new WebSocket(WS_URL);
     ws.binaryType='arraybuffer';
     ws.onopen=()=>{
       showToast(tr().connected);
-      hideLoading();
     };
     ws.onclose=()=>{
       veinMetaCache.clear();
-      setTimeout(connectWS,2000);
+      mapReady=false;
+      if(!intentionalClose&&(gameMode==='playing'||pendingJoin)){
+        setTimeout(connectWS,2000);
+      }
     };
     ws.onmessage=ev=>{
       if(typeof ev.data==='string'){
@@ -1173,9 +1196,29 @@
         let msg;try{msg=JSON.parse(ev.data);}catch{return;}
         if(!msg||typeof msg!=='object')return;
         if(msg.type==='pong'){if(msg.t)pingMs=Math.max(0,Math.round(performance.now()-msg.t));}
-        else if(msg.type==='initMap'&&msg.grid){Terrain.setGrid(new Uint8Array(msg.grid));hideLoading();}
+        else if(msg.type==='initMap'&&msg.grid){
+          Terrain.setGrid(new Uint8Array(msg.grid));
+          mapReady=true;
+          if(pendingJoin){sendJoin();}
+        }
         else if(msg.type==='carveBatch'&&Array.isArray(msg.items)){for(const it of msg.items)Terrain.carve(it.x,it.y,it.r);}
-        else if(msg.type==='spawned'){myRemoteId=msg.id;spawnTimeLocal=worldTime;}
+        else if(msg.type==='spawned'){
+          myRemoteId=msg.id;spawnTimeLocal=worldTime;
+          if(pendingJoin){
+            pendingJoin=false;
+            if(loadingTimer){clearTimeout(loadingTimer);loadingTimer=null;}
+            hideLoading();
+            if(window.LiveBackground)window.LiveBackground.stop();
+            gameMode='playing';
+            startOv.classList.add('hidden');
+            deathOv.classList.remove('death-visible');
+            deathOv.classList.add('hidden');
+            hudEl.classList.remove('hidden');
+            evoKey='';
+            renderTeamUI();
+            startIrisOpen(0.45);
+          }
+        }
         else if(msg.type==='dead'){
           if(player)player.dead=true;
           gameMode='dead';hudEl.classList.add('hidden');
@@ -1635,11 +1678,13 @@
   }
 
   function goToMainMenu(){
-    if(irisState.active)return; // Блокируем повторные клики на время анимации
-    // === АНИМАЦИЯ 3: Полный двойной круговой переход ("бульк") при выходе в главное меню ===
-    // 1. Сужение круга к центру на #transition-canvas до radius === 0 (~0.35 с)
-    // 2. В момент полного закрытия — скрываем окно статистики и открываем главное меню
-    // 3. Сразу после этого — плавное расширение круга обратно (~0.45 с)
+    if(irisState.active)return;
+    intentionalClose=true;
+    pendingJoin=false;
+    if(loadingTimer){clearTimeout(loadingTimer);loadingTimer=null;}
+    hideLoading();
+    try{if(ws)ws.close();}catch{}
+    ws=null;
     startIrisTransition(()=>{
       gameMode='menu';
       deathOv.classList.remove('death-visible');
@@ -1648,27 +1693,24 @@
       startOv.classList.remove('hidden');
       evoKey='';
       renderTeamUI();
+      if(window.LiveBackground)window.LiveBackground.start(canvas,ctx);
+      fetchServerInfo();
     }, 0.35, 0.45);
   }
 
   function startGame(){
-    if(irisState.active)return; // Блокируем повторные клики по PLAY / ИГРАТЬ СНОВА на время анимации
-    const enterMatch = () => {
-      const raw=nickIn.value.trim();const name=raw||'Digger';lsSet('td_nick',raw);
-      wsSend({type:'join',name,vw:viewW,vh:viewH});
-      gameMode='playing';
-      startOv.classList.add('hidden');
-      deathOv.classList.remove('death-visible');
-      deathOv.classList.add('hidden');
-      hudEl.classList.remove('hidden');
-      evoKey='';
-      renderTeamUI();
-    };
-    // === АНИМАЦИЯ 2 и 3: Полный двойной круговой переход ("бульк") при нажатии PLAY и "ИГРАТЬ СНОВА" ===
-    // 1. Сначала круг сужается от краёв к центру до radius === 0 (~0.35 с), закрывая экран в #111111
-    // 2. Ровно в момент radius === 0 скрывается меню/статистика и игрок спавнится на карте
-    // 3. Сразу без паузы круг расширяется обратно (~0.45 с), открывая живую игру вокруг бура
-    startIrisTransition(enterMatch, 0.35, 0.45);
+    if(irisState.active||pendingJoin)return;
+    pendingJoin=true;
+    if(loadingTimer){clearTimeout(loadingTimer);loadingTimer=null;}
+    loadingTimer=setTimeout(()=>{
+      if(pendingJoin)showLoading();
+    },1200);
+    startIrisClose(null,0.35);
+    if(!ws||ws.readyState===WebSocket.CLOSED||ws.readyState===WebSocket.CLOSING){
+      connectWS();
+    }else if(ws.readyState===WebSocket.OPEN&&mapReady){
+      sendJoin();
+    }
   }
 
   function resize(){
@@ -1779,9 +1821,15 @@
   function loop(now){
     const dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;
     fps=lerp(fps,dt>0?1/dt:60,.08);
-    updateClientInterp(dt);
+    if(gameMode!=='menu'){
+      updateClientInterp(dt);
+    }
     updateIris(dt);
-    render();
+    if(gameMode!=='menu'){
+      render();
+    }else{
+      drawIrisOverlay();
+    }
     hudAccum+=dt;if(hudAccum>=.1){hudAccum=0;updateHUD();}
     requestAnimationFrame(loop);
   }
@@ -1791,20 +1839,23 @@
   Terrain.init();
   const saved=lsGet('td_nick');if(saved)nickIn.value=saved;
   const loadingOv=document.getElementById('loadingOverlay');
-  let loadingHidden=false;
-  function hideLoading(){
-    if(loadingHidden||!loadingOv)return;
-    loadingHidden=true;
-    loadingOv.classList.add('fade-out');
-    // === АНИМАЦИЯ 1: Плавное появление главного меню сразу после fade-out Loading ===
-    requestAnimationFrame(()=>{
-      startOv.classList.remove('menu-pre-enter');
-      startOv.classList.add('menu-enter');
-    });
-    setTimeout(()=>{loadingOv.classList.add('is-hidden');},270);
+  function showLoading(){
+    if(!loadingOv)return;
+    loadingOv.classList.remove('is-hidden');
+    requestAnimationFrame(()=>{loadingOv.classList.remove('fade-out');});
   }
-  setTimeout(hideLoading,8000);
-  connectWS();
+  function hideLoading(){
+    if(!loadingOv)return;
+    loadingOv.classList.add('fade-out');
+    setTimeout(()=>{loadingOv.classList.add('is-hidden');},260);
+  }
+  if(window.LiveBackground)window.LiveBackground.start(canvas,ctx);
+  requestAnimationFrame(()=>{
+    startOv.classList.remove('menu-pre-enter');
+    startOv.classList.add('menu-enter');
+  });
+  fetchServerInfo();
+  infoTimer=setInterval(fetchServerInfo,10000);
   document.fonts.ready.then(()=>{lastFrame=performance.now();requestAnimationFrame(loop);});
 })();
 </script>
