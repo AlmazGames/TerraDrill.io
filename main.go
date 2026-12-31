@@ -1828,8 +1828,8 @@ func (s *GameServer) step(dt float64) {
 				massGain += float64(totCnt[3]) * 2.4
 			}
 			if totCnt[4] > 0 {
-				xpGain += float64(totCnt[4]) * 21.0
-				massGain += float64(totCnt[4]) * 8.5
+				xpGain += float64(totCnt[4]) * 420.0
+				massGain += float64(totCnt[4]) * 170.0
 			}
 			if totCnt[5] > 0 {
 				xpGain += float64(totCnt[5]) * 4.2
@@ -1837,8 +1837,8 @@ func (s *GameServer) step(dt float64) {
 				c.SmolderTimer = randRange(4.0, 6.0)
 			}
 			if totCnt[6] > 0 {
-				xpGain += float64(totCnt[6]) * 27.3
-				massGain += float64(totCnt[6]) * 11.05
+				xpGain += float64(totCnt[6]) * 546.0
+				massGain += float64(totCnt[6]) * 221.0
 				c.OilSlowTimer = 1.0
 				c.OilBoostTimer = randRange(2.0, 3.0)
 			}
