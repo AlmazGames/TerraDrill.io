@@ -940,6 +940,17 @@
   }
 
   function wsSend(obj){if(ws&&ws.readyState===WebSocket.OPEN){const raw=JSON.stringify(obj);netBytesOut+=raw.length;ws.send(raw);}}
+  let pendingTeamCmd = null;
+  function sendTeamCmd(obj){
+    if(ws&&ws.readyState===WebSocket.OPEN){
+      wsSend(obj);
+    }else{
+      pendingTeamCmd=obj;
+      if(!ws||ws.readyState===WebSocket.CLOSED||ws.readyState===WebSocket.CLOSING){
+        connectWS();
+      }
+    }
+  }
   function sendInputNow(){
     if(gameMode!=='playing')return;
     inputAccum=0;
@@ -1182,6 +1193,7 @@
     ws.binaryType='arraybuffer';
     ws.onopen=()=>{
       showToast(tr().connected);
+      if(pendingTeamCmd){const cmd=pendingTeamCmd;pendingTeamCmd=null;wsSend(cmd);}
     };
     ws.onclose=()=>{
       veinMetaCache.clear();
@@ -1514,11 +1526,11 @@
     }
   }
 
-  if(createTeamBtn)createTeamBtn.addEventListener('click',()=>{wsSend({type:'createTeam'});});
-  if(joinTeamBtn)joinTeamBtn.addEventListener('click',()=>{if(!joinTeamBtn.disabled)wsSend({type:'joinTeam'});});
-  if(prevTeamBtn)prevTeamBtn.addEventListener('click',()=>{wsSend({type:'cycleTeam',dir:-1});});
-  if(nextTeamBtn)nextTeamBtn.addEventListener('click',()=>{wsSend({type:'cycleTeam',dir:1});});
-  if(leaveTeamBtn)leaveTeamBtn.addEventListener('click',()=>{wsSend({type:'leaveTeam'});});
+  if(createTeamBtn)createTeamBtn.addEventListener('click',()=>{sendTeamCmd({type:'createTeam'});});
+  if(joinTeamBtn)joinTeamBtn.addEventListener('click',()=>{if(!joinTeamBtn.disabled)sendTeamCmd({type:'joinTeam'});});
+  if(prevTeamBtn)prevTeamBtn.addEventListener('click',()=>{sendTeamCmd({type:'cycleTeam',dir:-1});});
+  if(nextTeamBtn)nextTeamBtn.addEventListener('click',()=>{sendTeamCmd({type:'cycleTeam',dir:1});});
+  if(leaveTeamBtn)leaveTeamBtn.addEventListener('click',()=>{sendTeamCmd({type:'leaveTeam'});});
   renderTeamUI();
 
   function applyLanguage(){
@@ -1694,6 +1706,7 @@
       evoKey='';
       renderTeamUI();
       if(window.LiveBackground)window.LiveBackground.start(canvas,ctx);
+      connectWS();
       fetchServerInfo();
     }, 0.35, 0.45);
   }
@@ -1854,8 +1867,9 @@
     startOv.classList.remove('menu-pre-enter');
     startOv.classList.add('menu-enter');
   });
+  connectWS();
   fetchServerInfo();
-  infoTimer=setInterval(fetchServerInfo,10000);
+  infoTimer=setInterval(fetchServerInfo,3000);
   document.fonts.ready.then(()=>{lastFrame=performance.now();requestAnimationFrame(loop);});
 })();
 </script>
