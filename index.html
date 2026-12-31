@@ -986,6 +986,7 @@
 
   const ID_TO_CLASS=['digger','twin_drill','sniper_worm','machine_worm','mega_borer','rail_serpent','gatling_serpent'];
   const ID_TO_VEIN_TYPE=['amber','crystal','amethyst','gold','royal'];
+  const TD=new TextDecoder();
   const veinMetaCache=new Map();
   const rgbToHex=rgb=>'#'+((1<<24)|(rgb&0xFFFFFF)).toString(16).slice(1);
   const dequantCoord=u=>u-ARENA_RADIUS;
@@ -996,8 +997,8 @@
     if(typeof msg.players==='number'){serverPlayers=msg.players;const mp=document.getElementById('menuPlayersText');if(mp)mp.textContent=tr().players+': '+serverPlayers;}
     if(Array.isArray(msg.lb))lbData=msg.lb;
     orbs=msg.orbs||[];
-    bullets=(msg.bullets||[]).map(b=>{const isMyB=(b.ownerId!==undefined?b.ownerId===myRemoteId:(b.owner!==undefined?b.owner===myRemoteId:false));const tc=(b.teamColorId>0&&TEAM_COLORS[b.teamColorId])?TEAM_COLORS[b.teamColorId]:null;if(tc||b.ownerId!==undefined||b.owner!==undefined){const bc=tc||(isMyB?'#24a8e6':'#e64a4a');return{...b,color:bc,outline:shadeHex(bc,-36)};}return b;});
-    oreVeins=(msg.oreVeins||[]).map(v=>({...v,def:VEIN_TYPES[v.type]||VEIN_TYPES.amber}));
+    bullets=msg.bullets||[];
+    oreVeins=msg.oreVeins||[];
     const prevMap=new Map(creatures.map(c=>[c.id,c]));
     const next=[];
     for(const rc of (msg.creatures||[])){
@@ -1034,6 +1035,12 @@
     const u8=new Uint8Array(buf);
     if(u8.length<1)return;
     const kind=u8[0];
+    if(kind===0x03){
+      Terrain.setGrid(u8.subarray(1));
+      mapReady=true;
+      if(pendingJoin){sendJoin();}
+      return;
+    }
     if(kind===0x01){
       const count=dv.getUint16(1,true);
       let off=3;
@@ -1056,20 +1063,18 @@
     if(flags&2){
       const lbCount=u8[off++];
       lbOut=[];
-      const td=new TextDecoder();
       for(let i=0;i<lbCount;i++){
         const id=dv.getUint32(off,true);
         const mass=dv.getUint32(off+4,true);
         const rgb=(u8[off+8]<<16)|(u8[off+9]<<8)|u8[off+10];
         const nLen=u8[off+11];
         off+=12;
-        const name=td.decode(u8.subarray(off,off+nLen));
+        const name=TD.decode(u8.subarray(off,off+nLen));
         off+=nLen;
         lbOut.push({id,name,color:rgbToHex(rgb),mass});
       }
     }
     const cCount=dv.getUint16(off,true);off+=2;
-    const td=new TextDecoder();
     const prevCreatures=new Map(creatures.map(c=>[c.id,c]));
     const csOut=[];
     for(let i=0;i<cCount;i++){
@@ -1094,7 +1099,7 @@
       const drillHeat=u8[off+46]/255;
       off+=47;
       const nLen=u8[off++];
-      const name=nLen>0?td.decode(u8.subarray(off,off+nLen)):(prevCreatures.get(id)?.name||'');
+      const name=nLen>0?TD.decode(u8.subarray(off,off+nLen)):(prevCreatures.get(id)?.name||'');
       off+=nLen;
       let stats;
       if(hasStats){
@@ -1161,7 +1166,9 @@
       const ownerId=dv.getUint32(off+6,true);
       const teamColorId=u8[off+10]||0;
       off+=11;
-      bulletsOut.push({x:bx,y:by,radius,ownerId,teamColorId});
+      const tc=(teamColorId>0&&TEAM_COLORS[teamColorId])?TEAM_COLORS[teamColorId]:null;
+      const bc=tc||(ownerId===myRemoteId?'#24a8e6':'#e64a4a');
+      bulletsOut.push({x:bx,y:by,radius,ownerId,teamColorId,color:bc,outline:shadeHex(bc,-36)});
     }
     const metaCount=dv.getUint16(off,true);off+=2;
     for(let i=0;i<metaCount;i++){
@@ -1186,7 +1193,7 @@
       const po=dv.getUint16(off+13,true)/100;
       off+=15;
       const meta=veinMetaCache.get(vid)||{type:'amber',r:14,maxHp:100,hasAura:false,isRainbow:false,rainbowPhase:0};
-      veinsOut.push({id:vid,type:meta.type,x:vx,y:vy,r:meta.r,maxHp:meta.maxHp,hp:(hpPct/1000)*meta.maxHp,hasAura:meta.hasAura,isRainbow:meta.isRainbow,rainbowPhase:meta.rainbowPhase,angle,flash,po});
+      veinsOut.push({id:vid,type:meta.type,def:VEIN_TYPES[meta.type]||VEIN_TYPES.amber,x:vx,y:vy,r:meta.r,maxHp:meta.maxHp,hp:(hpPct/1000)*meta.maxHp,hasAura:meta.hasAura,isRainbow:meta.isRainbow,rainbowPhase:meta.rainbowPhase,angle,flash,po});
     }
     const remCount=dv.getUint16(off,true);off+=2;
     for(let i=0;i<remCount;i++){
@@ -1543,6 +1550,7 @@
     }).join('');
   }
 
+  let lastMenuTeamHTML='',lastHudTeamHTML='',lastLbHTML='';
   function renderTeamUI(){
     const hasTeams=(teamState.teamCount||0)>0;
     if(joinTeamBtn)joinTeamBtn.disabled=!hasTeams;
@@ -1552,12 +1560,13 @@
       if(menuTeamDot)menuTeamDot.style.background=teamState.color;
       if(menuTeamCount)menuTeamCount.textContent=`${tr().team} ${teamState.members.length}/${teamState.totalSlots||5}`;
       if(menuTeamNav)menuTeamNav.classList.toggle('hidden',(teamState.teamCount||0)<=1);
-      if(menuTeamMembers)menuTeamMembers.innerHTML=renderMembersHTML(teamState.members,teamState.color);
+      const membersHtml=renderMembersHTML(teamState.members,teamState.color);
+      if(menuTeamMembers&&membersHtml!==lastMenuTeamHTML){lastMenuTeamHTML=membersHtml;menuTeamMembers.innerHTML=membersHtml;}
       if(hudTeamPanel){
         hudTeamPanel.classList.toggle('hidden',gameMode!=='playing');
         if(hudTeamDot)hudTeamDot.style.background=teamState.color;
         if(hudTeamCount)hudTeamCount.textContent=`${tr().team} ${teamState.members.length}/${teamState.totalSlots||5}`;
-        if(hudTeamMembers)hudTeamMembers.innerHTML=renderMembersHTML(teamState.members,teamState.color);
+        if(hudTeamMembers&&membersHtml!==lastHudTeamHTML){lastHudTeamHTML=membersHtml;hudTeamMembers.innerHTML=membersHtml;}
       }
     }else{
       if(teamActionsEl)teamActionsEl.classList.remove('hidden');
@@ -1698,7 +1707,8 @@
     updateUpgradeUI();updateEvoUI();
     const top5=lbData.slice(0,5),maxM=top5.length?Math.max(100,top5[0].mass):100;
     const fmtMass=m=>m>=1e9?(m/1e9).toFixed(1)+'kkk':m>=1e6?(m/1e6).toFixed(1)+'kk':m>=1e3?(m/1e3).toFixed(1)+'k':String(Math.floor(m));
-    lbRows.innerHTML=top5.map(k=>`<div class="lb-row${k.id===myRemoteId?' is-player':''}"><div class="lb-bar" style="width:${(k.mass/maxM)*100}%;background:${k.color}"></div><div class="lb-text">${k.name} — ${fmtMass(k.mass)}</div></div>`).join('');
+    const lbHtml=top5.map(k=>`<div class="lb-row${k.id===myRemoteId?' is-player':''}"><div class="lb-bar" style="width:${(k.mass/maxM)*100}%;background:${k.color}"></div><div class="lb-text">${k.name} — ${fmtMass(k.mass)}</div></div>`).join('');
+    if(lbHtml!==lastLbHTML){lastLbHTML=lbHtml;lbRows.innerHTML=lbHtml;}
   }
 
   function formatDuration(sec){
