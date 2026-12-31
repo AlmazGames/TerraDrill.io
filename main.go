@@ -474,10 +474,6 @@ type Segment struct {
 	R           float64
 	Angle       float64
 	TurretAngle   float64
-	HeadTargetX   float64
-	HeadTargetY   float64
-	HeadHasTarget bool
-	HeadScanTimer float64
 	Reload        float64
 	Recoil        float64
 	Alt         int
@@ -608,6 +604,10 @@ type Creature struct {
 	BoostAccum  float64
 	HeadR       float64
 	TurretAngle float64
+	HeadTargetX   float64
+	HeadTargetY   float64
+	HeadHasTarget bool
+	HeadScanTimer float64
 	Reload      float64
 	Recoil      float64
 	TwinAlt         int
