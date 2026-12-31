@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const WORLD_RADIUS = 1350;
+  const WORLD_RADIUS = 2200;
   const WORLD_SIZE = WORLD_RADIUS * 2;
   const CELL_SIZE = 32;
   const GRID_DIM = Math.floor(WORLD_SIZE / CELL_SIZE);
@@ -13,7 +13,6 @@
   const MAX_SEGMENTS = 38;
   const MAX_STAT_LVL = 7;
   const ENEMY_COLOR = '#e64a4a';
-  const ENEMY_OUTLINE = '#850000'; // computed via shadeHex below
   const RAIL_BULLET_COLOR = '#ff7373';
 
   const BOT_NAMES = [
@@ -169,7 +168,7 @@
   let orbs = [];
   let bullets = [];
   let botRespawns = [];
-  let camera = { x: 0, y: 0, zoom: 0.85, targetId: 0 };
+  let camera = { x: 0, y: 0, zoom: 0.85, targetId: 0, switchCooldown: 0, panBlend: 1.0 };
 
   function sampleType(wx, wy) {
     const r = Math.hypot(wx, wy) / WORLD_RADIUS;
@@ -205,6 +204,38 @@
       else if (c >= 3) s += 2.7;
     }
     return s / 5.0;
+  }
+
+  function findOpenOrSoftDirection(c) {
+    const rays = 12;
+    let bestAngle = c.angle + Math.PI * 0.6;
+    let bestScore = -999;
+    const probeDists = [c.headR * 1.8, c.headR * 3.0, c.headR * 4.4];
+    for (let i = 0; i < rays; i++) {
+      const a = c.angle + (i / rays) * Math.PI * 2;
+      let score = 0;
+      for (let dIdx = 0; dIdx < probeDists.length; dIdx++) {
+        const pd = probeDists[dIdx];
+        const px = c.x + Math.cos(a) * pd;
+        const py = c.y + Math.sin(a) * pd;
+        if (Math.hypot(px, py) > WORLD_RADIUS - 180) {
+          score -= 10;
+          continue;
+        }
+        const cell = getCell(px, py);
+        if (cell === 0) score += 3.5;
+        else if (cell === 1) score += 1.8;
+        else if (cell === 2) score -= 1.2;
+        else score -= 3.0;
+      }
+      // Slight preference for smaller turn angle
+      score -= Math.abs(angleDiff(c.angle, a)) * 0.35;
+      if (score > bestScore) {
+        bestScore = score;
+        bestAngle = a;
+      }
+    }
+    return bestAngle;
   }
 
   function buildFloor() {
@@ -244,11 +275,11 @@
         }
       }
     }
-    carveGridOnly(0, 0, 210);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + randRange(-0.2, 0.2);
-      const r = randRange(320, WORLD_RADIUS - 260);
-      carveGridOnly(Math.cos(a) * r, Math.sin(a) * r, randRange(80, 125));
+    carveGridOnly(0, 0, 260);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + randRange(-0.2, 0.2);
+      const r = randRange(420, WORLD_RADIUS - 320);
+      carveGridOnly(Math.cos(a) * r, Math.sin(a) * r, randRange(95, 155));
     }
   }
 
@@ -411,7 +442,7 @@
     let x = 0, y = 0;
     for (let i = 0; i < 16; i++) {
       const a = Math.random() * Math.PI * 2;
-      const d = randRange(120, WORLD_RADIUS - 160);
+      const d = randRange(150, WORLD_RADIUS - 200);
       x = Math.cos(a) * d;
       y = Math.sin(a) * d;
       let ok = true;
@@ -548,14 +579,14 @@
     const highlight = shadeHex(ENEMY_COLOR, 28);
 
     let x = 0, y = 0;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 28; i++) {
       const a = Math.random() * Math.PI * 2;
-      const d = randRange(160, WORLD_RADIUS - 280);
+      const d = randRange(220, WORLD_RADIUS - 360);
       x = Math.cos(a) * d;
       y = Math.sin(a) * d;
       let ok = true;
       for (const k of bots) {
-        if (!k.dead && distSq(x, y, k.x, k.y) < 320 * 320) { ok = false; break; }
+        if (!k.dead && distSq(x, y, k.x, k.y) < 420 * 420) { ok = false; break; }
       }
       if (ok) break;
     }
@@ -568,8 +599,8 @@
       color,
       outline,
       highlight,
-      x: clamp(x, -WORLD_RADIUS + 260, WORLD_RADIUS - 260),
-      y: clamp(y, -WORLD_RADIUS + 260, WORLD_RADIUS - 260),
+      x: clamp(x, -WORLD_RADIUS + 320, WORLD_RADIUS - 320),
+      y: clamp(y, -WORLD_RADIUS + 320, WORLD_RADIUS - 320),
       angle: ang,
       targetAngle: ang,
       turretAngle: ang,
@@ -589,6 +620,7 @@
       hp: 110,
       maxHp: 110,
       lastDmg: -10,
+      lastActionTime: -10,
       invuln: 1.5,
       flash: 0,
       boosting: false,
@@ -604,6 +636,7 @@
       aiTx: x,
       aiTy: y,
       aiBoost: false,
+      lastHard: 0,
       dead: false,
       minX: x, maxX: x, minY: y, maxY: y,
       segments: []
@@ -637,8 +670,8 @@
     }
 
     if (initialXp > 0) {
-      grantXP(bot, initialXp, Math.round(initialXp * 0.45));
-      for (let k = 0; k < 40; k++) {
+      grantXP(bot, initialXp, Math.round(initialXp * 0.14));
+      for (let k = 0; k < 45; k++) {
         applyBotProgression(bot);
       }
       bot.headR = getHeadR(bot);
@@ -659,13 +692,13 @@
       }
     }
 
-    carve(bot.x, bot.y, bot.headR * 2.2);
+    carve(bot.x, bot.y, bot.headR * 2.4);
     bots.push(bot);
     return bot;
   }
 
   function spawnOrb(x, y, val, color, r, noOwner, noTimer) {
-    if (orbs.length > 140) orbs.shift();
+    if (orbs.length > 160) orbs.shift();
     const a = Math.random() * Math.PI * 2;
     const sp = randRange(12, 55);
     const rad = r && r > 0 ? r : clamp(4.2 + Math.sqrt(val) * 0.72, 4, 13);
@@ -685,7 +718,7 @@
   }
 
   function fireBullet(owner, x, y, ang, kind, ds) {
-    if (bullets.length > 180) bullets.shift();
+    if (bullets.length > 200) bullets.shift();
     const cls = CLASSES[owner.classId];
     const spread = cls.spread > 0 ? randRange(-cls.spread, cls.spread) : 0;
     const shotAng = ang + spread;
@@ -738,6 +771,7 @@
         break;
     }
 
+    owner.lastActionTime = worldTime;
     bullets.push({
       ownerId: owner.id,
       x, y,
@@ -800,6 +834,7 @@
     }
     if (killer && killer.id !== v.id && !killer.dead) {
       grantXP(killer, 60 + v.level * 28, 40);
+      killer.lastActionTime = worldTime;
     }
     botRespawns.push(randRange(2.2, 4.0));
   }
@@ -818,6 +853,7 @@
     }
     if (att && !att.dead && att.id !== v.id) {
       grantXP(att, 15 + severed.length * 14, 0);
+      att.lastActionTime = worldTime;
     }
     syncCoreAndSegMaxHp(v, 0);
   }
@@ -827,6 +863,8 @@
     const dmg = amt * CLASSES[v.classId].armorMult;
     const idx = clampInt(segIdx, 0, v.segments.length - 1);
     const sg = v.segments[idx];
+    v.lastActionTime = worldTime;
+    if (att && !att.dead) att.lastActionTime = worldTime;
     if (idx < 3) {
       v.hp -= dmg;
       v.lastDmg = worldTime;
@@ -850,6 +888,7 @@
     const v = veins[idx];
     v.hp -= dmg;
     v.flash = 1;
+    if (att && !att.dead) att.lastActionTime = worldTime;
     if (v.hp > 0) return;
     veins.splice(idx, 1);
     carve(v.x, v.y, v.r * 1.45);
@@ -872,50 +911,106 @@
 
   function updateBotAI(c, dt) {
     applyBotProgression(c);
-    c.aiTimer -= dt;
+    const cls = CLASSES[c.classId];
+
+    // Arena boundary steering
     const dc = Math.hypot(c.x, c.y);
-    if (dc > WORLD_RADIUS - 260) {
+    if (dc > WORLD_RADIUS - 300) {
       c.targetAngle = Math.atan2(-c.y, -c.x);
-      c.aiBoost = c.mass > 160 && dc > WORLD_RADIUS - 160;
+      c.aiBoost = c.mass > 160 && dc > WORLD_RADIUS - 180;
       return;
     }
-    if (c.aiTimer <= 0) {
-      c.aiTimer = randRange(0.28, 0.58);
+
+    // Bullet dodging: perpendicular evasion + boost if enemy bullet within 220px heads straight for head
+    let dodgeActive = false;
+    let closestThreatDist = 220;
+    let dodgeAngle = c.targetAngle;
+    for (let i = 0; i < bullets.length; i++) {
+      const bl = bullets[i];
+      if (bl.ownerId === c.id) continue;
+      const dx = c.x - bl.x;
+      const dy = c.y - bl.y;
+      const d = Math.hypot(dx, dy);
+      if (d > closestThreatDist || d < 0.001) continue;
+      const bSpeed = Math.hypot(bl.vx, bl.vy);
+      if (bSpeed < 10) continue;
+      const bDirX = bl.vx / bSpeed;
+      const bDirY = bl.vy / bSpeed;
+      const dot = dx * bDirX + dy * bDirY;
+      if (dot <= 0) continue; // moving away
+      // Perpendicular distance from bullet ray to bot head
+      const perpDist = Math.abs(dx * -bDirY + dy * bDirX);
+      if (perpDist < c.headR + bl.r + 22) {
+        closestThreatDist = d;
+        const sideSign = (dx * -bDirY + dy * bDirX) >= 0 ? 1 : -1;
+        dodgeAngle = Math.atan2(bDirX * sideSign, -bDirY * sideSign);
+        dodgeActive = true;
+      }
+    }
+    if (dodgeActive) {
+      c.targetAngle = dodgeAngle;
+      c.aiBoost = c.mass > 125;
+      return;
+    }
+
+    // Hard rock avoidance for non-Mega-Borer classes
+    if (c.lastHard > 1.8 && !cls.ignoreTerrainSlow) {
+      const escapeAngle = findOpenOrSoftDirection(c);
+      c.targetAngle = escapeAngle;
       c.aiBoost = false;
+      c.aiTimer = Math.min(c.aiTimer, 0.2);
+      return;
+    }
+
+    c.aiTimer -= dt;
+    if (c.aiTimer <= 0) {
+      c.aiTimer = randRange(0.24, 0.50);
+      c.aiBoost = false;
+
       let threat = null, prey = null;
       let td = Infinity, pd = Infinity;
       for (const o of bots) {
         if (o.dead || o.id === c.id) continue;
         const d = dist(c.x, c.y, o.x, o.y);
-        if (d < 620) {
+        if (d < 850) {
           if (o.mass > c.mass * 1.15) {
             if (d < td) { td = d; threat = o; }
-          } else if (o.hp / o.maxHp < 0.45 || c.mass > o.mass * 1.25) {
+          } else if (o.hp / o.maxHp < 0.48 || c.mass > o.mass * 1.15 || d < 520) {
             if (d < pd) { pd = d; prey = o; }
           }
         }
       }
+
       if (c.hp / c.maxHp < 0.36 && threat) {
         const a = Math.atan2(c.y - threat.y, c.x - threat.x);
-        c.aiTx = c.x + Math.cos(a) * 500;
-        c.aiTy = c.y + Math.sin(a) * 500;
+        c.aiTx = c.x + Math.cos(a) * 520;
+        c.aiTy = c.y + Math.sin(a) * 520;
         c.aiBoost = c.mass > 140;
-      } else if (prey && pd < 480) {
-        c.aiTx = prey.x + Math.cos(prey.angle) * 60;
-        c.aiTy = prey.y + Math.sin(prey.angle) * 60;
-        c.aiBoost = pd < 290 && c.mass > 170;
+      } else if (prey) {
+        // Lead target: aim ahead of enemy head or at middle of body
+        const useBody = prey.segments.length >= 6 && Math.random() < 0.45;
+        if (useBody) {
+          const midSeg = prey.segments[Math.floor(prey.segments.length * 0.45)];
+          c.aiTx = midSeg.x;
+          c.aiTy = midSeg.y;
+        } else {
+          const leadDist = clamp(pd * 0.28, 45, 130);
+          c.aiTx = prey.x + Math.cos(prey.angle) * leadDist;
+          c.aiTy = prey.y + Math.sin(prey.angle) * leadDist;
+        }
+        c.aiBoost = pd < 340 && c.mass > 145;
       } else {
         let bs = -1, bx = c.x, by = c.y, ok = false;
         for (const o of orbs) {
           const d = dist(c.x, c.y, o.x, o.y);
-          if (d < 360) {
+          if (d < 420) {
             const sc = (o.value * 4.2) / (d + 40);
             if (sc > bs) { bs = sc; bx = o.x; by = o.y; ok = true; }
           }
         }
         for (const v of veins) {
           const d = dist(c.x, c.y, v.x, v.y);
-          if (d < 950) {
+          if (d < 1300) {
             const sc = (v.def.xp * 1.45) / (d + 130);
             if (sc > bs) { bs = sc; bx = v.x; by = v.y; ok = true; }
           }
@@ -924,9 +1019,9 @@
           c.aiTx = bx; c.aiTy = by;
           c.aiBoost = c.mass > 220 && dist(c.x, c.y, bx, by) > 190 && Math.random() < 0.3;
         } else {
-          const wa = c.angle + randRange(-1, 1);
-          c.aiTx = clamp(c.x + Math.cos(wa) * 420, -WORLD_RADIUS + 320, WORLD_RADIUS - 320);
-          c.aiTy = clamp(c.y + Math.sin(wa) * 420, -WORLD_RADIUS + 320, WORLD_RADIUS - 320);
+          const wa = c.angle + randRange(-0.9, 0.9);
+          c.aiTx = clamp(c.x + Math.cos(wa) * 480, -WORLD_RADIUS + 360, WORLD_RADIUS - 360);
+          c.aiTy = clamp(c.y + Math.sin(wa) * 480, -WORLD_RADIUS + 360, WORLD_RADIUS - 360);
         }
       }
     }
@@ -940,7 +1035,7 @@
       botRespawns[i] -= dt;
       if (botRespawns[i] <= 0) {
         botRespawns.splice(i, 1);
-        spawnBot(null, randInt(350, 2600));
+        spawnBot(null, randInt(800, 18000));
       }
     }
 
@@ -970,6 +1065,7 @@
       const dyT = c.y + Math.sin(c.angle) * dReach;
       const tR = c.headR * cls.drillWidth;
       const hard = sampleHardness(dxT, dyT, tR);
+      c.lastHard = hard;
       let slow = 1.0;
       if (hard > 0 && !cls.ignoreTerrainSlow) {
         const boostBonus = c.boosting ? 0.25 : 0;
@@ -1343,20 +1439,48 @@
       }
     }
 
-    // Camera follow
+    // Spectacular camera: follow largest & most active bot, smoothly pan when switching
+    camera.switchCooldown = Math.max(0, camera.switchCooldown - dt);
     let target = bots.find(b => b.id === camera.targetId && !b.dead);
-    if (!target && bots.length > 0) {
-      target = bots[0];
-      camera.targetId = target.id;
+
+    function scoreBotForCamera(b) {
+      const activeCombat = (worldTime - b.lastActionTime < 2.2) ? 650 : 0;
+      const tierBonus = CLASSES[b.classId].tier * 350;
+      return b.mass + tierBonus + activeCombat;
     }
+
+    let bestLeader = null;
+    let bestScore = -1;
+    for (const b of bots) {
+      if (b.dead) continue;
+      const sc = scoreBotForCamera(b);
+      if (sc > bestScore) { bestScore = sc; bestLeader = b; }
+    }
+
+    if (!target && bestLeader) {
+      target = bestLeader;
+      camera.targetId = target.id;
+      camera.panBlend = 0.0; // smooth fly-over from previous position
+      camera.switchCooldown = 4.0;
+    } else if (target && bestLeader && bestLeader.id !== target.id && camera.switchCooldown <= 0) {
+      if (scoreBotForCamera(bestLeader) > scoreBotForCamera(target) * 1.25) {
+        target = bestLeader;
+        camera.targetId = target.id;
+        camera.panBlend = 0.0;
+        camera.switchCooldown = 4.5;
+      }
+    }
+
     if (target) {
-      camera.x = lerp(camera.x, target.x, Math.min(1, dt * 5.0));
-      camera.y = lerp(camera.y, target.y, Math.min(1, dt * 5.0));
+      camera.panBlend = Math.min(1, camera.panBlend + dt * 0.55);
+      const followRate = lerp(1.6, 5.0, camera.panBlend);
+      camera.x = lerp(camera.x, target.x, Math.min(1, dt * followRate));
+      camera.y = lerp(camera.y, target.y, Math.min(1, dt * followRate));
       const dpr = Math.min(devicePixelRatio || 1, 2);
       const vw = canvas.width / dpr;
       const vh = canvas.height / dpr;
       const bs = clamp(Math.sqrt((vw * vh) / (1280 * 720)), 0.72, 1.25);
-      camera.zoom = lerp(camera.zoom, bs * CLASSES[target.classId].zoom * 0.88, Math.min(1, dt * 2.5));
+      camera.zoom = lerp(camera.zoom, bs * CLASSES[target.classId].zoom * 0.88, Math.min(1, dt * 2.2));
     }
   }
 
@@ -1583,20 +1707,21 @@
       botRespawns = [];
       buildFloor();
       genTerrain();
-      for (let i = 0; i < 24; i++) spawnVein();
-      spawnVein('royal');
-      spawnVein('royal');
 
-      // 8 bots with XP from 350 to 2600 across all 3 branches
+      // 45 ore veins including 4 royal veins
+      for (let i = 0; i < 41; i++) spawnVein();
+      for (let i = 0; i < 4; i++) spawnVein('royal');
+
+      // 8 bots with XP 800..18000 (spanning tier 0/1/2: 15+ and 30+ levels)
       const spawnConfigs = [
-        ['twin_drill',   350],
-        ['sniper_worm',  550],
-        ['machine_worm', 780],
-        ['twin_drill',   1150],
-        ['sniper_worm',  1500],
-        ['machine_worm', 1950],
-        ['twin_drill',   2350],
-        ['sniper_worm',  2600]
+        ['twin_drill',   800],
+        ['sniper_worm',  3800],
+        ['machine_worm', 4600],
+        ['twin_drill',   6200],
+        ['sniper_worm',  9500],
+        ['machine_worm', 13500],
+        ['twin_drill',   16000],
+        ['sniper_worm',  18000]
       ];
       for (const [branch, xp] of spawnConfigs) {
         spawnBot(branch, xp);
@@ -1605,6 +1730,8 @@
       camera.targetId = bots[bots.length - 1].id;
       camera.x = bots[bots.length - 1].x;
       camera.y = bots[bots.length - 1].y;
+      camera.panBlend = 1.0;
+      camera.switchCooldown = 3.0;
       lastTime = performance.now();
       rafId = requestAnimationFrame(loop);
     },
