@@ -173,16 +173,49 @@
   #langBtn svg{width:51px;height:33px;border-radius:0;display:block;flex-shrink:0}
   #menuServerInfo{position:fixed;top:14px;left:14px;z-index:32;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;text-align:left}
   #menuCredits{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:32;font-size:12px;font-weight:500;line-height:1.25;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.9);text-decoration:underline;pointer-events:auto;cursor:pointer}
-  #loadingOverlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(20,16,13,0.72);backdrop-filter:blur(2px);pointer-events:auto;opacity:1;transition:opacity 0.9s cubic-bezier(0.4,0,0.2,1)}
+  /* === АНИМАЦИЯ 1: Плавный переход Loading (0.25s) -> Main Menu (0.55–0.6s) === */
+  #loadingOverlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(20,16,13,0.72);backdrop-filter:blur(2px);pointer-events:auto;opacity:1;transition:opacity 0.25s ease}
   #loadingOverlay.fade-out{opacity:0;pointer-events:none}
   #loadingOverlay.is-hidden{display:none!important}
   #loadingText{font-family:var(--font);font-size:clamp(34px,7vw,56px);font-weight:700;letter-spacing:2px;color:#ffffff;text-shadow:-2px -2px 0 #1a1a1a,2px -2px 0 #1a1a1a,-2px 2px 0 #1a1a1a,2px 2px 0 #1a1a1a,0 4px 12px rgba(0,0,0,0.65);opacity:0;transform:translateY(36px) scale(0.96);animation:loadingSlideIn 1.35s cubic-bezier(0.22,1,0.36,1) forwards}
-  #loadingOverlay.fade-out #loadingText{animation:none;opacity:0;transform:translateY(-20px) scale(0.97);transition:opacity 0.7s cubic-bezier(0.4,0,0.2,1),transform 0.7s cubic-bezier(0.4,0,0.2,1)}
+  #loadingOverlay.fade-out #loadingText{animation:none;opacity:0;transform:translateY(-20px) scale(0.97);transition:opacity 0.25s ease,transform 0.25s ease}
   @keyframes loadingSlideIn{
     0%{opacity:0;transform:translateY(36px) scale(0.96)}
     60%{opacity:0.95;transform:translateY(-3px) scale(1.01)}
     100%{opacity:1;transform:translateY(0) scale(1)}
   }
+
+  /* === АНИМАЦИЯ 1: Появление главного меню после Loading === */
+  #startOverlay{opacity:1;transition:opacity 0.35s ease}
+  #startOverlay.menu-pre-enter{opacity:0;pointer-events:none}
+  /* Логотип остаётся строго на своём месте по центру (только opacity) */
+  #startOverlay.menu-pre-enter .game-logo{opacity:0}
+  /* Поле ввода никнейма стартует значительно выше (-80px) */
+  #startOverlay.menu-pre-enter #nicknameInput{opacity:0;transform:translateY(-80px)}
+  /* Блок кнопок стартует значительно ниже (+80px) */
+  #startOverlay.menu-pre-enter .menu-buttons-block{opacity:0;transform:translateY(80px)}
+
+  #startOverlay.menu-enter{opacity:1;transition:opacity 0.35s ease}
+  #startOverlay.menu-enter .game-logo{
+    opacity:1;
+    transition:opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #startOverlay.menu-enter #nicknameInput{
+    opacity:1;
+    transform:translateY(0);
+    transition:opacity 0.58s cubic-bezier(0.16, 1, 0.3, 1),transform 0.58s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #startOverlay.menu-enter .menu-buttons-block{
+    opacity:1;
+    transform:translateY(0);
+    /* Небольшая задержка 0.08s для плавного fade-in из прозрачности */
+    transition:opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.08s,transform 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.08s;
+  }
+  .menu-buttons-block{width:100%;display:flex;flex-direction:column;align-items:center;gap:14px}
+
+  /* === АНИМАЦИЯ 3: Плавный fade-in экрана статистики "УНИЧТОЖЕН" === */
+  #deathOverlay{opacity:0;transition:opacity 0.35s ease}
+  #deathOverlay.death-visible{opacity:1}
 </style>
 </head>
 <body>
@@ -231,13 +264,15 @@
   </div>
 </div>
 
-<div id="startOverlay" class="overlay-screen">
+<div id="startOverlay" class="overlay-screen menu-pre-enter">
   <div id="menuServerInfo"><div>server: europe</div><div id="menuPlayersText">players: 0</div></div>
   <a id="menuCredits" href="https://almazgames.github.io/almazi4ikgames/" target="_blank" rel="noopener noreferrer">Almazi4ik's Games</a>
   <button id="langBtn" type="button" title="Language"><span id="langFlag"></span></button>
   <div class="menu-card">
     <div class="game-logo">TerraDrill<span>.io</span></div>
     <input id="nicknameInput" type="text" maxlength="16" placeholder="Введите ваш ник..." autocomplete="off" spellcheck="false">
+    <!-- === АНИМАЦИЯ 1: Блок кнопок для выезда снизу вверх === -->
+    <div class="menu-buttons-block">
     <button id="playBtn" class="play-btn">PLAY</button>
     <div id="teamActions">
       <button id="joinTeamBtn" class="team-btn" type="button" disabled>JOIN TEAM</button>
@@ -256,6 +291,7 @@
       </div>
       <div class="team-members-list" id="menuTeamMembers"></div>
       <button id="leaveTeamBtn" type="button">LEAVE</button>
+    </div>
     </div>
   </div>
 </div>
@@ -780,6 +816,81 @@
   };
 
   let viewW=innerWidth,viewH=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+
+  // === АНИМАЦИИ 2 и 3: Состояние круглой диафрагмы (Iris Wipe) в стиле Digdig.io ===
+  const irisState = {
+    active: false,       // идёт ли анимация или экран закрыт тёмной заливкой
+    mode: 'none',        // 'none' | 'open' (спавн) | 'close' (гибель)
+    progress: 0,         // 0..1
+    duration: 0.55,      // длительность (0.55s открытие, 0.4s закрытие)
+    onComplete: null     // коллбэк после завершения (например, показ экрана смерти)
+  };
+  function startIrisOpen() {
+    irisState.active = true;
+    irisState.mode = 'open';
+    irisState.progress = 0;
+    irisState.duration = 0.55;
+    irisState.onComplete = null;
+  }
+  function startIrisClose(onComplete) {
+    irisState.active = true;
+    irisState.mode = 'close';
+    irisState.progress = 0;
+    irisState.duration = 0.4;
+    irisState.onComplete = typeof onComplete === 'function' ? onComplete : null;
+  }
+  function updateIris(dt) {
+    if (!irisState.active || irisState.mode === 'none') return;
+    irisState.progress = Math.min(1, irisState.progress + dt / irisState.duration);
+    if (irisState.progress >= 1) {
+      if (irisState.mode === 'open') {
+        irisState.active = false;
+        irisState.mode = 'none';
+      } else if (irisState.mode === 'close') {
+        irisState.mode = 'none';
+        const cb = irisState.onComplete;
+        irisState.onComplete = null;
+        if (cb) cb();
+      }
+    }
+  }
+  function drawIrisOverlay() {
+    if (!irisState.active) return;
+    const maxR = Math.hypot(viewW / 2, viewH / 2) + 8;
+    const p = irisState.progress;
+    // Плавная кривая ease-out cubic для естественного раскрытия/сужения
+    let radius;
+    if (irisState.mode === 'open') {
+      const ease = 1 - Math.pow(1 - p, 3);
+      radius = maxR * ease;
+    } else if (irisState.mode === 'close') {
+      const ease = Math.pow(p, 2.2);
+      radius = maxR * (1 - ease);
+    } else {
+      radius = 0; // экран полностью закрыт после сужения
+    }
+    const cx = viewW / 2;
+    const cy = viewH / 2;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Внешний прямоугольник + обратный круг (вырез)
+    ctx.beginPath();
+    ctx.rect(0, 0, viewW, viewH);
+    if (radius > 0.5) {
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2, true);
+    }
+    ctx.fillStyle = '#111111';
+    ctx.fill();
+    // Чёрная обводка вокруг расширяющегося/сужающегося круга (3.5px)
+    if (radius > 0.5) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2, false);
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   let gameMode='menu',autoFire=false,worldTime=0,lastFrame=performance.now(),fps=60,hudAccum=0,pingMs=0,pingAccum=0,netBytesIn=0,netBytesOut=0,netInBps=0,netOutBps=0,netTimer=0;
   let ws=null,myRemoteId=0,serverPlayers=0,lbData=[];
   let clientInterp=new Map(),inputAccum=0,spawnTimeLocal=0;
@@ -1037,12 +1148,20 @@
         else if(msg.type==='spawned'){myRemoteId=msg.id;spawnTimeLocal=worldTime;}
         else if(msg.type==='dead'){
           if(player)player.dead=true;
-          gameMode='dead';hudEl.classList.add('hidden');deathOv.classList.remove('hidden');
+          gameMode='dead';hudEl.classList.add('hidden');
           document.getElementById('deathKiller').textContent=tr().killedBy+': '+(msg.killerName||tr().unknown);
           document.getElementById('dScore').textContent=Math.floor(msg.peakMass||0);
           document.getElementById('dLevel').textContent=String(msg.level||1);
           document.getElementById('dKills').textContent=String(msg.kills||0);
           document.getElementById('dTime').textContent=formatDuration(msg.duration||0);
+          // === АНИМАЦИЯ 3: Сужение круга (~0.4s), затем fade-in экрана смерти ===
+          deathOv.classList.remove('death-visible');
+          deathOv.classList.add('hidden');
+          startIrisClose(()=>{
+            if(gameMode!=='dead')return;
+            deathOv.classList.remove('hidden');
+            requestAnimationFrame(()=>deathOv.classList.add('death-visible'));
+          });
         }else if(msg.type==='teamsMeta'){
           teamState={
             teamCount:msg.teamCount||0,
@@ -1238,6 +1357,8 @@
     ctx.beginPath();ctx.arc(0,0,ARENA_RADIUS+26,0,Math.PI*2);ctx.strokeStyle='#2d1c1c';ctx.lineWidth=38;ctx.stroke();
     ctx.restore();
 
+    // === АНИМАЦИИ 2 и 3: Отрисовка Iris Wipe поверх рендера карты и сущностей ===
+    drawIrisOverlay();
     if(gameMode==='playing')renderMinimap();
   }
 
@@ -1483,13 +1604,16 @@
   }
 
   function goToMainMenu(){
-    gameMode='menu';deathOv.classList.add('hidden');hudEl.classList.add('hidden');startOv.classList.remove('hidden');evoKey='';renderTeamUI();
+    irisState.active=false;irisState.mode='none';irisState.onComplete=null;
+    gameMode='menu';deathOv.classList.remove('death-visible');deathOv.classList.add('hidden');hudEl.classList.add('hidden');startOv.classList.remove('hidden');evoKey='';renderTeamUI();
   }
 
   function startGame(){
     const raw=nickIn.value.trim();const name=raw||'Digger';lsSet('td_nick',raw);
     wsSend({type:'join',name,vw:viewW,vh:viewH});
-    gameMode='playing';startOv.classList.add('hidden');deathOv.classList.add('hidden');hudEl.classList.remove('hidden');evoKey='';renderTeamUI();
+    gameMode='playing';startOv.classList.add('hidden');deathOv.classList.remove('death-visible');deathOv.classList.add('hidden');hudEl.classList.remove('hidden');evoKey='';renderTeamUI();
+    // === АНИМАЦИЯ 2: Запуск открывающейся круглой диафрагмы (Iris Wipe) ===
+    startIrisOpen();
   }
 
   function resize(){
@@ -1600,6 +1724,7 @@
     const dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;
     fps=lerp(fps,dt>0?1/dt:60,.08);
     updateClientInterp(dt);
+    updateIris(dt);
     render();
     hudAccum+=dt;if(hudAccum>=.1){hudAccum=0;updateHUD();}
     requestAnimationFrame(loop);
@@ -1615,7 +1740,12 @@
     if(loadingHidden||!loadingOv)return;
     loadingHidden=true;
     loadingOv.classList.add('fade-out');
-    setTimeout(()=>{loadingOv.classList.add('is-hidden');},950);
+    // === АНИМАЦИЯ 1: Плавное появление главного меню сразу после fade-out Loading ===
+    requestAnimationFrame(()=>{
+      startOv.classList.remove('menu-pre-enter');
+      startOv.classList.add('menu-enter');
+    });
+    setTimeout(()=>{loadingOv.classList.add('is-hidden');},270);
   }
   setTimeout(hideLoading,8000);
   connectWS();
